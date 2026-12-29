@@ -1,0 +1,183 @@
+﻿@using System.Net.Mail
+@inject ApiClient Api
+@inject AvisoService Avisos
+
+<button type="button" class="btn-secundario" @onclick="Abrir">
+    <i class="bi bi-envelope"></i> Enviar por correo
+</button>
+
+@if (abierto)
+{
+    <div class="modal-fondo" @onclick="Cerrar">
+        <div class="modal-caja confirmar-salida" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <h3>Enviar por correo</h3>
+            <p class="correo-ayuda">Se enviará toda la información de esta solicitud a las personas que seleccione.</p>
+
+            @if (cargando)
+            {
+                <p class="correo-ayuda">Cargando destinatarios…</p>
+            }
+            else
+            {
+                <div class="campo">
+                    <label>Para</label>
+
+                    <div class="correo-lista @(errorPara ? "invalido" : "")">
+                        @if (!string.IsNullOrWhiteSpace(correoAsesor))
+                        {
+                            <label class="correo-item">
+                                <input type="checkbox" @bind="incluirAsesor" />
+                                <span class="correo-datos">
+                                    <strong>@(string.IsNullOrWhiteSpace(nombreAsesor) ? "Asesor" : nombreAsesor) <em>(asesor)</em></strong>
+                                    <small>@correoAsesor</small>
+                                </span>
+                            </label>
+                        }
+                        else if (Asesor is > 0)
+                        {
+                            <p class="correo-aviso">El asesor no tiene un correo registrado.</p>
+                        }
+
+                        @foreach (var c in contactos)
+                        {
+                            var codigo = c.Codigo;
+                            <label class="correo-item">
+                                <input type="checkbox" checked="@seleccion.Contains(codigo)"
+                                       @onchange="e => Alternar(codigo, e.Value is true)" />
+                                <span class="correo-datos">
+                                    <strong>@c.Nombre@(string.IsNullOrWhiteSpace(c.Area) ? "" : $" · {c.Area}")</strong>
+                                    <small>@c.Correo</small>
+                                </span>
+                            </label>
+                        }
+
+                        @if (contactos.Count == 0)
+                        {
+                            <p class="correo-aviso">No hay contactos registrados en la lista.</p>
+                        }
+                    </div>
+
+                    @if (errorPara)
+                    {
+                        <span class="msg-campo">@mensajePara</span>
+                    }
+                </div>
+
+                <div class="campo">
+                    <label for="correoOtros">Otros correos (opcional, separe con coma)</label>
+                    <input id="correoOtros" type="text" placeholder="otro@empresa.com"
+                           @bind="otros" @bind:event="oninput" />
+                </div>
+
+                <div class="campo">
+                    <label for="correoNota">Mensaje adicional (opcional)</label>
+                    <textarea id="correoNota" rows="3" maxlength="500" @bind="nota" @bind:event="oninput"></textarea>
+                </div>
+            }
+
+            @if (!string.IsNullOrEmpty(errorEnvio))
+            {
+                <div class="msg-error">@errorEnvio</div>
+            }
+
+            <div class="confirmar-botones">
+                <button type="button" class="btn-secundario" @onclick="Cerrar" disabled="@enviando">Cancelar</button>
+                <button type="button" class="btn-primario" @onclick="Enviar" disabled="@(enviando || cargando)">
+                    @(enviando ? "Enviando…" : "Enviar")
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    // El formulario arma el contenido del correo con los datos que ya tiene cargados
+    [Parameter, EditorRequired] public Func<EnviarCorreoDto> Construir { get; set; } = default!;
+
+    // Asesor que montó la solicitud: su correo queda marcado por defecto
+    [Parameter] public int? Asesor { get; set; }
+
+    bool abierto, enviando, cargando, errorPara, incluirAsesor;
+    string otros = "", nota = "";
+    string? mensajePara, errorEnvio, correoAsesor, nombreAsesor;
+    List<ContactoCorreoDto> contactos = new();
+    HashSet<int> seleccion = new();
+
+    async Task Abrir()
+    {
+        errorPara = false;
+        errorEnvio = null;
+        otros = "";
+        seleccion.Clear();
+        abierto = true;
+        cargando = true;
+
+        var ruta = Asesor is > 0 ? $"api/correos/opciones?asesor={Asesor}" : "api/correos/opciones";
+        var r = await Api.GetAsync<OpcionesCorreoDto>(ruta);
+
+        contactos = r.Datos?.Contactos ?? new();
+        correoAsesor = r.Datos?.CorreoAsesor;
+        nombreAsesor = r.Datos?.NombreAsesor;
+        incluirAsesor = !string.IsNullOrWhiteSpace(correoAsesor);
+
+        if (!r.Ok) errorEnvio = r.Error ?? "No se pudo cargar la lista de destinatarios.";
+        cargando = false;
+    }
+
+    void Alternar(int codigo, bool marcado)
+    {
+        if (marcado) seleccion.Add(codigo);
+        else seleccion.Remove(codigo);
+    }
+
+    void Cerrar()
+    {
+        if (!enviando) abierto = false;
+    }
+
+    async Task Enviar()
+    {
+        errorPara = false;
+        errorEnvio = null;
+
+        var correos = new List<string>();
+        if (incluirAsesor && !string.IsNullOrWhiteSpace(correoAsesor)) correos.Add(correoAsesor.Trim());
+        correos.AddRange(contactos.Where(c => seleccion.Contains(c.Codigo)).Select(c => c.Correo.Trim()));
+        correos.AddRange(otros.Split(new[] { ',', ';', ' ', '\n' },
+            StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        correos = correos.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        if (correos.Count == 0)
+        {
+            errorPara = true;
+            mensajePara = "Seleccione al menos un destinatario.";
+            return;
+        }
+
+        var malo = correos.FirstOrDefault(c => !MailAddress.TryCreate(c, out _) || !c.Contains('@'));
+        if (malo is not null)
+        {
+            errorPara = true;
+            mensajePara = $"«{malo}» no es un correo válido.";
+            return;
+        }
+
+        var dto = Construir();
+        dto.Destinatarios = correos;
+        dto.Mensaje = string.IsNullOrWhiteSpace(nota) ? null : nota.Trim();
+
+        enviando = true;
+        var r = await Api.PostAsync<RespuestaCorreoDto>("api/correos/notificar", dto);
+        enviando = false;
+
+        if (!r.Ok)
+        {
+            errorEnvio = r.Error ?? "No se pudo enviar el correo.";
+            return;
+        }
+
+        Avisos.Exito("Correo enviado correctamente.");
+        abierto = false;
+        nota = "";
+    }
+}

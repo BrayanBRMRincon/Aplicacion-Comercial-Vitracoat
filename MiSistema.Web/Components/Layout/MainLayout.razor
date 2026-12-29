@@ -1,0 +1,113 @@
+﻿@inherits LayoutComponentBase
+@implements IDisposable
+@inject NavigationManager Nav
+@inject SesionService Sesion
+
+<AuthorizeView>
+    <Authorized>
+        <div class="app">
+            <header class="topbar">
+                <button class="icon-btn" title="Menú" @onclick="AlternarMenu"><i class="bi bi-text-left"></i></button>
+                <img src="img/logovitracoat.png" class="logo" alt="Vitracoat" />
+                <span class="marca">Vitracoat Colombia</span>
+                <div class="acciones">
+                    <span class="usuario">@context.User.Identity?.Name</span>
+
+                    @* onclick en minúscula: lo ejecuta el navegador (alternarTema está en App.razor), no Blazor *@
+                    <button class="btn-tema" title="Cambiar entre modo claro y oscuro" onclick="alternarTema()">
+                        <i class="bi bi-moon-fill ico-luna"></i><i class="bi bi-sun-fill ico-sol"></i>
+                        <span class="txt-oscuro">Oscuro</span><span class="txt-claro">Claro</span>
+                    </button>
+
+                    <button class="icon-btn" title="Buscar"><i class="bi bi-search"></i></button>
+                    <button class="icon-btn" title="Actualizar" @onclick="Recargar"><i class="bi bi-arrow-clockwise"></i></button>
+                    <button class="icon-btn" title="Cerrar sesión" @onclick="PedirConfirmacion"><i class="bi bi-box-arrow-right"></i></button>
+                </div>
+            </header>
+
+            <div class="cuerpo">
+                @if (menuMovil)
+                {
+                    <div class="fondo" @onclick="CerrarMovil"></div>
+                }
+
+                <nav class="side-nav @(menuEscritorio ? "" : "esc-cerrado") @(menuMovil ? "mov-abierto" : "")">
+                    @foreach (var item in MenuApp.Visibles(Sesion.Actual?.Rol))
+                    {
+                        <NavLink href="@item.Ruta" class="tab" ActiveClass="activo" @onclick="CerrarMovil">
+                            <i class="bi @item.Icono"></i>
+                            <span>@item.Texto</span>
+                        </NavLink>
+                    }
+                </nav>
+
+                <main class="contenido">
+                    <div class="subtitulo">@MenuApp.Titulo(Nav.ToBaseRelativePath(Nav.Uri))</div>
+
+                    @* La clave obliga a crear la página de nuevo al cambiar de ruta, aunque sea la misma
+                       pantalla (por ejemplo "Mis muestras" -> "Muestras asesores"), así siempre carga sus datos. *@
+                    <div @key="RutaClave">
+                        @Body
+                    </div>
+                </main>
+            </div>
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        @Body
+    </NotAuthorized>
+</AuthorizeView>
+
+@if (confirmandoSalida)
+{
+    <div class="modal-fondo" @onclick="CancelarSalida">
+        <div class="modal-caja confirmar-salida" role="dialog" aria-modal="true" @onclick:stopPropagation="true">
+            <h3>Cerrar sesión</h3>
+            <p>¿Está seguro de que desea cerrar sesión?</p>
+            <div class="confirmar-botones">
+                <button type="button" class="btn-secundario" @onclick="CancelarSalida">Cancelar</button>
+                <button type="button" class="btn-primario" @onclick="Salir">Sí, cerrar sesión</button>
+            </div>
+        </div>
+    </div>
+}
+
+<ContenedorAvisos />
+
+@code {
+    // En escritorio el menú empieza abierto; en celular empieza cerrado.
+    bool menuEscritorio = true;
+    bool menuMovil = false;
+
+    void AlternarMenu()
+    {
+        menuEscritorio = !menuEscritorio;
+        menuMovil = !menuMovil;
+    }
+
+    void CerrarMovil() => menuMovil = false;
+
+    string RutaClave => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+
+    void Recargar() => Nav.NavigateTo(Nav.Uri, forceLoad: true);
+
+    bool confirmandoSalida;
+
+    void PedirConfirmacion() => confirmandoSalida = true;
+
+    void CancelarSalida() => confirmandoSalida = false;
+
+    async Task Salir()
+    {
+        confirmandoSalida = false;
+        await Sesion.CerrarAsync();
+        Nav.NavigateTo("login", replace: true);
+    }
+
+    protected override void OnInitialized() => Nav.LocationChanged += CambioRuta;
+
+    void CambioRuta(object? s, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+        => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Nav.LocationChanged -= CambioRuta;
+}

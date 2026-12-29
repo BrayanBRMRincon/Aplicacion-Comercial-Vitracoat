@@ -1,0 +1,75 @@
+﻿/* ===== Mensajes emergentes (agregar AL FINAL de wwwroot/css/componentes.css) ===== */
+.avisos {
+    position: fixed;
+    top: 70px;
+    right: 16px;
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(380px, calc(100vw - 32px));
+    pointer-events: none;
+}
+
+.aviso {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+    animation: aviso-entra .2s ease-out;
+}
+
+.aviso-exito {
+    background: #2e7d32;
+}
+
+.aviso-error {
+    background: #c62828;
+}
+
+.aviso i {
+    font-size: 1.2rem;
+}
+
+.aviso-texto {
+    flex: 1;
+    font-size: .95rem;
+}
+
+.aviso-cerrar {
+    border: 0;
+    background: transparent;
+    color: #fff;
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+    opacity: .8;
+}
+
+    .aviso-cerrar:hover {
+        opacity: 1;
+    }
+
+@keyframes aviso-entra {
+    from {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (max-width: 479px) {
+    .avisos {
+        right: 16px;
+        left: 16px;
+        width: auto;
+    }
+}

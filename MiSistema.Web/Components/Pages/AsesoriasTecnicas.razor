@@ -1,0 +1,201 @@
+﻿@page "/asesorias-tecnicas"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+
+<PageTitle>Asesorías Técnicas</PageTitle>
+
+@if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (error is not null)
+{
+    <p class="estado error">
+        @error
+        <button class="enlace" @onclick="Cargar">Reintentar</button>
+    </p>
+}
+else if (ElegirAsesor)
+{
+    <div class="ped-filtros">
+        <div class="ped-buscar">
+            <i class="bi bi-search"></i>
+            <input type="search" placeholder="Buscar asesor" @bind="buscarAsesor" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (AsesoresFiltrados.Count == 0)
+    {
+        <p class="estado">No hay asesores para mostrar.</p>
+    }
+    else
+    {
+        <div class="ped-lista">
+            @foreach (var a in AsesoresFiltrados)
+            {
+                var total = Total(a);
+                <div class="ped-item clicable" @onclick="() => ElegirUno(a)">
+                    <div class="ped-izq">
+                        <div class="ped-cliente">@a.Texto</div>
+                        <div class="ped-detalle">@total @(total == 1 ? "informe" : "informes")</div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+else
+{
+    @if (asesorSel is not null)
+    {
+        <div class="ped-asesor-barra">
+            <button type="button" class="enlace" @onclick="VolverAsesores"><i class="bi bi-arrow-left"></i> Asesores</button>
+            <strong>@asesorSel.Texto</strong>
+        </div>
+    }
+
+    <div class="ped-filtros">
+        <div class="ped-buscar">
+            <i class="bi bi-search"></i>
+            <input type="search" placeholder="Buscar por cliente, ciudad o número"
+                   @bind="buscar" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (Filtrados.Count == 0)
+    {
+        <p class="estado">No hay informes de asesoría técnica para mostrar.</p>
+    }
+    else
+    {
+        <div class="ped-lista">
+            @foreach (var a in Filtrados)
+            {
+                <div class="ped-item clicable" @onclick="() => Abrir(a.Codigo)">
+                    <div class="ped-izq">
+                        <div class="ped-cliente">@a.ClienteNombre</div>
+                        <div class="ped-detalle">
+                            #@a.Codigo · @a.Fecha.ToString("dd/MM/yyyy") · @a.CiudadNombre
+                        </div>
+                        @if (asesorSel is null)
+                        {
+                            <div class="ped-detalle">Asesor: @a.AsesorNombre</div>
+                        }
+                    </div>
+                    @if (a.TieneInforme)
+                    {
+                        <span class="ped-estado"><i class="bi bi-file-earmark-pdf"></i> PDF</span>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    @if (PuedeCrear && asesorSel is not null)
+    {
+        <button class="fab" title="Nuevo informe" @onclick="Nuevo"><i class="bi bi-plus-lg"></i></button>
+    }
+}
+
+@code {
+    // Asesor elegido: viene en la dirección (?asesor=3), así "Volver" desde el formulario regresa a su lista
+    [SupplyParameterFromQuery(Name = "asesor")] public int? AsesorParam { get; set; }
+
+    class AsesorItem
+    {
+        public int Codigo { get; set; }
+        public string? Nombres { get; set; }
+        public string? Apellidos { get; set; }
+        public string Texto => $"{Nombres} {Apellidos}".Trim();
+    }
+
+    List<AsesoriaTecnicaDto> informes = new();
+    List<AsesorItem> asesores = new();
+    AsesorItem? asesorSel;
+    string buscarAsesor = "";
+    string buscar = "";
+    bool cargando = true, cargado;
+    string? error;
+
+    // El asesor comercial ve directamente los informes de sus clientes; los demás eligen primero el asesor
+    bool EsAsesorComercial => Sesion.Actual?.Rol == Roles.Asesor;
+    bool ElegirAsesor => !EsAsesorComercial && asesorSel is null;
+
+    bool PuedeCrear => Sesion.Actual?.Rol is Roles.AsesorTecnico or Roles.Administrador;
+
+    int Total(AsesorItem a) => informes.Count(i => i.Asesor == a.Codigo);
+
+    List<AsesorItem> AsesoresFiltrados
+    {
+        get
+        {
+            var texto = buscarAsesor.Trim();
+            return asesores
+                .Where(a => texto == "" || a.Texto.Contains(texto, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(a => a.Texto)
+                .ToList();
+        }
+    }
+
+    List<AsesoriaTecnicaDto> Filtrados
+    {
+        get
+        {
+            var texto = buscar.Trim();
+            return informes
+                .Where(i => asesorSel is null || i.Asesor == asesorSel.Codigo)
+                .Where(i => texto == ""
+                    || i.ClienteNombre.Contains(texto, StringComparison.OrdinalIgnoreCase)
+                    || i.AsesorNombre.Contains(texto, StringComparison.OrdinalIgnoreCase)
+                    || i.CiudadNombre.Contains(texto, StringComparison.OrdinalIgnoreCase)
+                    || i.Codigo.ToString() == texto)
+                .OrderByDescending(i => i.Codigo)
+                .ToList();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!cargado)
+        {
+            cargado = true;
+            await Cargar();
+        }
+
+        // La dirección manda: con ?asesor=N se ve ese asesor; sin nada, la lista de asesores
+        asesorSel = !EsAsesorComercial && AsesorParam is int codigo
+            ? asesores.FirstOrDefault(a => a.Codigo == codigo)
+            : null;
+        buscar = "";
+    }
+
+    async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+
+        var r = await Api.GetAsync<List<AsesoriaTecnicaDto>>("api/asesorias-tecnicas");
+        if (r.Ok) informes = r.Datos ?? new();
+        else error = r.Error ?? "No se pudieron cargar los informes.";
+
+        if (error is null && !EsAsesorComercial)
+        {
+            var ra = await Api.GetAsync<List<AsesorItem>>("api/asesores");
+            if (ra.Ok) asesores = ra.Datos ?? new();
+            else error = ra.Error ?? "No se pudieron cargar los asesores.";
+        }
+
+        cargando = false;
+    }
+
+    void ElegirUno(AsesorItem a) => Nav.NavigateTo($"asesorias-tecnicas?asesor={a.Codigo}");
+
+    void VolverAsesores() => Nav.NavigateTo("asesorias-tecnicas");
+
+    void Abrir(int codigo) => Nav.NavigateTo($"asesorias-tecnicas/{codigo}");
+
+    // El asesor ya queda elegido en el formulario
+    void Nuevo() => Nav.NavigateTo($"asesorias-tecnicas/nuevo?asesor={asesorSel?.Codigo}");
+}

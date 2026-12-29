@@ -1,0 +1,673 @@
+﻿@page "/pedidos/nuevo"
+@page "/pedidos/{Codigo:int}"
+@attribute [Authorize]
+@using System.Globalization
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+@inject AvisoService Avisos
+
+<PageTitle>@(EsNuevo ? "Nuevo pedido" : $"Pedido {Codigo}")</PageTitle>
+
+@if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (errorCarga is not null)
+{
+    <p class="estado error">
+        @errorCarga
+        <button class="enlace" @onclick="Volver">Volver a pedidos</button>
+    </p>
+}
+else
+{
+    <EditForm Model="modelo" OnSubmit="Guardar" class="formulario ped-form" novalidate>
+        @if (actual is not null)
+        {
+            <p class="ped-cabecera">Pedido <strong>#@actual.Codigo</strong></p>
+        }
+
+        <div class="ped-rejilla">
+            <div class="campo">
+                <label>Fecha <span class="req">*</span></label>
+                <input type="text" value="@FechaTexto" disabled />
+            </div>
+
+            <div class="campo">
+                <label for="asesor">Asesor <span class="req">*</span></label>
+                <InputSelect TValue="int" id="asesor" class="@Inv("asesor")"
+                             @bind-Value="modelo.Asesor" disabled="@(SoloPropio || Bloqueado)">
+                    <option value="0">Seleccione…</option>
+                    @foreach (var a in asesores)
+                    {
+                        <option value="@a.Codigo">@a.NombreCompleto</option>
+                    }
+                </InputSelect>
+                @Falta("asesor")
+            </div>
+
+            <div class="campo">
+                <label for="cliente">Cliente <span class="req">*</span></label>
+                <BuscarCliente Id="cliente" Clientes="clientes" Value="modelo.Cliente"
+                               ValueChanged="@((int v) => ElegirCliente(v))"
+                               Invalido="@faltan.Contains("cliente")" Deshabilitado="@Bloqueado" />
+                @Falta("cliente")
+            </div>
+
+            <div class="campo">
+                <label for="direccion">Dirección <span class="req">*</span></label>
+                <InputText id="direccion" class="@Inv("direccion")" maxlength="100" disabled="@Bloqueado" @bind-Value="modelo.Direccion" />
+                @Falta("direccion")
+            </div>
+
+            <div class="campo">
+                <label>Departamento</label>
+                <input type="text" value="@departamentoNombre" disabled />
+            </div>
+
+            <div class="campo">
+                <label>Ciudad</label>
+                <input type="text" value="@ciudadNombre" disabled />
+                @Falta("ciudad", "El cliente no tiene ciudad registrada")
+            </div>
+
+            <CampoObservacion Id="obsCliente" Etiqueta="Observaciones Cliente" Filas="2" Maximo="250"
+                              Deshabilitado="true" @bind-Value="modelo.ObservacionesCliente" />
+
+            <div class="campo ancho">
+                <label>Pedidos <span class="req">*</span></label>
+
+                @if (modelo.Detalles.Count > 0)
+                {
+                    <div class="ped-lineas">
+                        @foreach (var (d, i) in modelo.Detalles.Select((d, i) => (d, i)))
+                        {
+                            var indice = i;
+                            <div class="ped-linea">
+                                <div class="ped-linea-texto @(Bloqueado ? "fija" : "")" @onclick="() => EditarLinea(indice)">
+                                    <div class="ped-linea-color">@d.Color - @DescripcionColor(d.Color)</div>
+                                    <div class="ped-linea-detalle">
+                                        Cantidad @d.Cantidad.ToString("0.##", Co)
+                                        · @Pesos(d.PrecioCotizacion ?? 0)
+                                        · Total + IVA @Pesos(TotalConIva(d.Cantidad, d.PrecioCotizacion))
+                                    </div>
+                                </div>
+                                @if (!Bloqueado)
+                                {
+                                    <button type="button" class="btn-quitar" title="Quitar" @onclick="() => Quitar(indice)">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+
+                @if (!Bloqueado)
+                {
+                    <button type="button" class="btn-agregar @Inv("detalles")" @onclick="AgregarLinea">Agregar</button>
+                }
+                @Falta("detalles", "Agregue al menos un color")
+            </div>
+
+            <CampoObservacion Id="obsAsesor"
+                              Etiqueta="@(ComentarioObligatorio ? "Observaciones Vendedor (obligatorio)" : "Observaciones Vendedor")"
+                              Filas="2" Maximo="250"
+                              Deshabilitado="@(Bloqueado && !ComentarioObligatorio)" @bind-Value="modelo.ObservacionesAsesor" />
+            @Falta("obsasesor", "Explique en las observaciones por qué cancela el pedido")
+
+            @if (!EsAsesor && !EsNuevo)
+            {
+                <CampoObservacion Id="obsFacturador" Etiqueta="Observaciones Facturador" Filas="2" Maximo="250"
+                                  @bind-Value="modelo.ObservacionesFacturador" />
+            }
+
+            <div class="campo ancho">
+                <label>Estado <span class="req">*</span></label>
+                <div class="segmentos">
+                    @foreach (var e in EstadosVisibles)
+                    {
+                        var codigo = e.Codigo;
+                        <button type="button"
+                                class="segmento @(modelo.Estado == codigo ? "activo" : "")"
+                                disabled="@(!EstadoEditable)"
+                                @onclick="() => modelo.Estado = codigo">
+                            @e.Descripcion
+                        </button>
+                    }
+                </div>
+                @Falta("estado")
+            </div>
+        </div>
+
+        @if (BloqueoTotal)
+        {
+            <div class="ped-info">
+                @(EstaCancelado ? "Este pedido está cancelado y no se puede modificar." : "Este pedido ya fue facturado y no se puede modificar.")
+            </div>
+        }
+        else if (Bloqueado)
+        {
+            <div class="ped-info">Solo se puede cambiar el estado del pedido (por ejemplo, cancelarlo).</div>
+        }
+
+        @if (error is not null)
+        {
+            <div class="msg-error">@error</div>
+        }
+
+        <div class="barra-botones">
+            <button type="button" class="btn-secundario" @onclick="Volver">@(BloqueoTotal ? "Volver" : "Cancelar")</button>
+            @if (!BloqueoTotal)
+            {
+                <button type="submit" class="btn-primario" disabled="@guardando">
+                    @(guardando ? "Guardando…" : "Guardar")
+                </button>
+            }
+        </div>
+    </EditForm>
+
+    @if (modalAbierto)
+    {
+        <div class="modal-fondo" @onclick="CerrarModal">
+            <div class="modal-caja" @onclick="() => { }" @onclick:stopPropagation="true">
+                <h3>@(indiceEdicion < 0 ? "Agregar producto" : "Editar producto")</h3>
+
+                <div class="campo">
+                    <label>Producto <span class="req">*</span></label>
+                    <div class="combo-caja">
+                        <input type="text" class="@MInv("color")" autocomplete="off"
+                               placeholder="Escriba el código o el nombre…"
+                               value="@mBusqueda"
+                               @oninput="CambioBusqueda"
+                               @onfocus="AbrirLista"
+                               @onblur="CerrarLista"
+                               @onkeydown="Tecla" />
+
+                        @if (mListaAbierta)
+                        {
+                            <div class="combo-lista">
+                                @if (Coincidencias.Count == 0)
+                                {
+                                    <div class="combo-vacio">Sin resultados</div>
+                                }
+                                @foreach (var c in Coincidencias)
+                                {
+                                    <div class="combo-item @(c.Codigo == mColor ? "activo" : "")"
+                                         @onmousedown="() => Elegir(c)"
+                                         @onmousedown:preventDefault="true">
+                                        @Etiqueta(c)
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                    @MFalta("color", mTextoColor)
+                </div>
+
+                <div class="campo">
+                    <label>Cantidad <span class="req">*</span></label>
+                    <input type="number" step="any" min="0" class="@MInv("cantidad")"
+                           @bind="mCantidad" @bind:event="oninput" />
+                    @MFalta("cantidad", "Ingrese una cantidad mayor que 0")
+                </div>
+
+                <div class="campo">
+                    <label>Precio de cotización</label>
+                    <div class="con-prefijo">
+                        <span>$</span>
+                        <input type="number" step="1" min="0" class="@MInv("precio")"
+                               @bind="mPrecio" @bind:event="oninput" />
+                    </div>
+                    @MFalta("precio", "El precio no puede ser negativo")
+                </div>
+
+                <div class="campo">
+                    <label>Precio total + IVA</label>
+                    <div class="con-prefijo">
+                        <span>$</span>
+                        <input type="text" value="@TotalModalTexto" disabled />
+                    </div>
+                </div>
+
+                <div class="barra-botones">
+                    <button type="button" class="btn-secundario" @onclick="CerrarModal">Cancelar</button>
+                    <button type="button" class="btn-primario" @onclick="GuardarLinea">Aceptar</button>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public int? Codigo { get; set; }
+
+    static readonly CultureInfo Co = CultureInfo.GetCultureInfo("es-CO");
+    const decimal Iva = 0.19m;
+
+    PedidoEditarDto modelo = new();
+    PedidoDto? actual;
+
+    List<ClienteDto> clientes = new();
+    List<AsesorDto> asesores = new();
+    List<ColorDto> colores = new();
+    List<EstadoPedidoDto> estados = new();
+    List<DepartamentoDto> departamentos = new();
+
+    // Campos con problema en el último intento de guardar
+    readonly HashSet<string> faltan = new();
+
+    string ciudadNombre = "";
+    string departamentoNombre = "";
+    bool cargando = true;
+    bool guardando;
+    string? errorCarga;
+    string? error;
+
+    // Ventana para agregar / editar un producto
+    bool modalAbierto;
+    int indiceEdicion = -1;
+    string mColor = "";
+    decimal? mCantidad;
+    string mBusqueda = "";
+    bool mListaAbierta;
+    long? mPrecio;
+    string mTextoColor = "Seleccione un producto";
+    readonly HashSet<string> mFaltan = new();
+
+    bool EsNuevo => Codigo is null;
+    bool EsAsesor => Sesion.Actual is { Rol: Roles.Asesor or Roles.AsesorTecnico };
+
+    // Un asesor solo trabaja con sus clientes y a su nombre
+    bool SoloPropio => Sesion.Actual is { Rol: Roles.Asesor or Roles.AsesorTecnico, Asesor: not null };
+
+    string RutaLista => EsAsesor || (Sesion.Actual?.Asesor is int propio && propio == modelo.Asesor) ? "mis-pedidos" : "pedidos-asesores";
+
+    string FechaTexto => (actual?.Fecha ?? DateTime.Now).ToString("dd/MM/yyyy hh:mm:ss tt", Co);
+
+    static bool Contiene(string texto, string palabra) =>
+        texto.Contains(palabra, StringComparison.OrdinalIgnoreCase);
+
+    // El pedido que se está editando ya fue facturado (según el estado guardado)
+    bool EsFacturado =>
+        actual is not null
+        && estados.FirstOrDefault(e => e.Codigo == actual.Estado) is { } guardado
+        && Contiene(guardado.Descripcion, "facturad");
+
+    // El pedido guardado quedó cancelado: es un estado final, ya no se puede cambiar nada
+    bool EstaCancelado =>
+        actual is not null
+        && estados.FirstOrDefault(e => e.Codigo == actual.Estado) is { } guardado
+        && Contiene(guardado.Descripcion, "cancelad");
+
+    // Un asesor, al editar, solo puede cambiar el estado; el resto del pedido queda bloqueado
+    bool Bloqueado => !EsNuevo && (EsAsesor || BloqueoTotal);
+
+    // Sin ningún cambio posible: un pedido cancelado (para todos) o facturado (para el asesor)
+    bool BloqueoTotal => !EsNuevo && (EstaCancelado || (EsAsesor && EsFacturado));
+
+    // Asesor: al crear solo ve "Solicitado"; al editar ve "Solicitado" y "Cancelado".
+    // Los demás roles ven todos los estados.
+    IEnumerable<EstadoPedidoDto> EstadosVisibles
+    {
+        get
+        {
+            if (!EsAsesor) return estados;
+
+            var solicitado = estados.Where(e => Contiene(e.Descripcion, "solicitad"));
+            var cancelado = estados.Where(e => Contiene(e.Descripcion, "cancelad"));
+            var lista = (EsNuevo ? solicitado : solicitado.Concat(cancelado)).ToList();
+
+            return lista.Count > 0 ? lista : estados;
+        }
+    }
+
+    // Cuando el asesor cancela un pedido guardado, debe dejar una observación que explique por qué
+    bool ComentarioObligatorio =>
+        !EsNuevo && EsAsesor && !BloqueoTotal
+        && actual is not null && modelo.Estado != actual.Estado
+        && estados.FirstOrDefault(e => e.Codigo == modelo.Estado) is { } nuevo
+        && Contiene(nuevo.Descripcion, "cancelad");
+
+    // Al crear, el estado es fijo; al editar se puede cambiar mientras el pedido no esté bloqueado
+    bool EstadoEditable => !EsNuevo && !BloqueoTotal;
+
+    string Inv(string campo) => faltan.Contains(campo) ? "invalido" : "";
+    string MInv(string campo) => mFaltan.Contains(campo) ? "invalido" : "";
+
+    RenderFragment Falta(string campo, string texto = "Este dato es obligatorio") => builder =>
+    {
+        if (!faltan.Contains(campo)) return;
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "msg-campo");
+        builder.AddContent(2, texto);
+        builder.CloseElement();
+    };
+
+    RenderFragment MFalta(string campo, string texto) => builder =>
+    {
+        if (!mFaltan.Contains(campo)) return;
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "msg-campo");
+        builder.AddContent(2, texto);
+        builder.CloseElement();
+    };
+
+    static string Pesos(decimal valor) => "$ " + valor.ToString("N0", Co);
+
+    static decimal TotalConIva(decimal cantidad, long? precio) =>
+        Math.Round(cantidad * (precio ?? 0) * (1 + Iva), 0);
+
+    string TotalModalTexto => TotalConIva(mCantidad ?? 0, mPrecio).ToString("N0", Co);
+
+    string DescripcionColor(string codigo) =>
+        colores.FirstOrDefault(c => c.Codigo.Trim() == codigo.Trim())?.Descripcion ?? "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var urlClientes = SoloPropio ? $"api/clientes?asesor={Sesion.Actual!.Asesor}" : "api/clientes";
+
+        var tClientes = Api.GetAsync<List<ClienteDto>>(urlClientes);
+        var tAsesores = Api.GetAsync<List<AsesorDto>>("api/asesores");
+        var tColores = Api.GetAsync<List<ColorDto>>("api/colores");
+        var tEstados = Api.GetAsync<List<EstadoPedidoDto>>("api/pedidos/estados");
+        var tDepartamentos = Api.GetAsync<List<DepartamentoDto>>("api/departamentos?pais=CO");
+
+        await Task.WhenAll(tClientes, tAsesores, tColores, tEstados, tDepartamentos);
+
+        var rClientes = tClientes.Result;
+        var rAsesores = tAsesores.Result;
+        var rColores = tColores.Result;
+        var rEstados = tEstados.Result;
+        var rDepartamentos = tDepartamentos.Result;
+
+        if (!rClientes.Ok) { Fallar(rClientes.Error); return; }
+        if (!rAsesores.Ok) { Fallar(rAsesores.Error); return; }
+        if (!rColores.Ok) { Fallar(rColores.Error); return; }
+        if (!rEstados.Ok) { Fallar(rEstados.Error); return; }
+        if (!rDepartamentos.Ok) { Fallar(rDepartamentos.Error); return; }
+
+        clientes = (rClientes.Datos ?? new()).OrderBy(c => c.Nombre).ToList();
+        asesores = rAsesores.Datos ?? new();
+        colores = (rColores.Datos ?? new()).OrderBy(c => c.Codigo).ToList();
+        estados = rEstados.Datos ?? new();
+        departamentos = rDepartamentos.Datos ?? new();
+
+        if (EsNuevo)
+        {
+            // Quien tenga un asesor propio (asesores y facturadores que también venden) queda como asesor del pedido
+            if (Sesion.Actual?.Asesor is int propio) modelo.Asesor = propio;
+
+            // Estado inicial: Solicitado (si no existe, el 1, que es el que la base asigna por defecto)
+            modelo.Estado = estados.FirstOrDefault(e =>
+                                e.Descripcion.Contains("solicitad", StringComparison.OrdinalIgnoreCase))?.Codigo
+                            ?? estados.FirstOrDefault(e => e.Codigo == 1)?.Codigo
+                            ?? estados.FirstOrDefault()?.Codigo ?? 0;
+        }
+        else
+        {
+            var rPedido = await Api.GetAsync<PedidoDto>($"api/pedidos/{Codigo}");
+            if (!rPedido.Ok || rPedido.Datos is null)
+            {
+                Fallar(rPedido.Error ?? "No se encontró el pedido.");
+                return;
+            }
+
+            actual = rPedido.Datos;
+            ciudadNombre = actual.CiudadNombre;
+            departamentoNombre = NombreDepartamento(actual.Ciudad);
+            modelo = new PedidoEditarDto
+            {
+                Cliente = actual.Cliente,
+                Asesor = actual.Asesor,
+                Direccion = actual.Direccion,
+                Ciudad = actual.Ciudad,
+                Estado = actual.Estado,
+                ObservacionesCliente = actual.ObservacionesCliente,
+                ObservacionesAsesor = actual.ObservacionesAsesor,
+                ObservacionesFacturador = actual.ObservacionesFacturador,
+                Detalles = actual.Detalles.Select(x => new PedidoDetalleCrearDto
+                {
+                    Color = x.Color,
+                    Cantidad = x.Cantidad,
+                    PrecioCotizacion = x.PrecioCotizacion
+                }).ToList()
+            };
+        }
+
+        cargando = false;
+    }
+
+    void Fallar(string? mensaje)
+    {
+        errorCarga = mensaje ?? "No se pudo cargar el formulario.";
+        cargando = false;
+    }
+
+    // Al elegir el cliente se sugiere su dirección; la ciudad es la del cliente
+    void ElegirCliente(int codigo)
+    {
+        modelo.Cliente = codigo;
+        CambioCliente();
+    }
+
+    void CambioCliente()
+    {
+        var cliente = clientes.FirstOrDefault(c => c.Codigo == modelo.Cliente);
+        if (cliente is null) return;
+
+        modelo.Direccion = cliente.Direccion;
+        modelo.Ciudad = cliente.Ciudad;
+        ciudadNombre = cliente.CiudadNombre;
+        departamentoNombre = NombreDepartamento(cliente.Ciudad);
+        modelo.ObservacionesCliente = cliente.Observacioncliente;
+    }
+
+    // Los dos primeros dígitos de la ciudad son el código del departamento
+    string NombreDepartamento(string codigoCiudad)
+    {
+        if (string.IsNullOrEmpty(codigoCiudad) || codigoCiudad.Length < 2) return "";
+        var codigo = codigoCiudad[..2];
+        return departamentos.FirstOrDefault(d => d.Codigo == codigo)?.Nombre ?? "";
+    }
+
+    // ----- Productos del pedido -----
+
+    void AgregarLinea() => AbrirModal(-1);
+
+    void EditarLinea(int indice) => AbrirModal(indice);
+
+    void AbrirModal(int indice)
+    {
+        if (Bloqueado) return;
+
+        indiceEdicion = indice;
+        mFaltan.Clear();
+        mTextoColor = "Seleccione un producto";
+
+        if (indice >= 0 && indice < modelo.Detalles.Count)
+        {
+            var d = modelo.Detalles[indice];
+            mColor = d.Color;
+            mCantidad = d.Cantidad;
+            mPrecio = d.PrecioCotizacion;
+        }
+        else
+        {
+            mColor = "";
+            mCantidad = null;
+            mPrecio = null;
+        }
+
+        mBusqueda = colores.FirstOrDefault(c => c.Codigo == mColor) is { } actualColor ? Etiqueta(actualColor) : "";
+        mListaAbierta = false;
+
+        modalAbierto = true;
+    }
+
+    void CerrarModal() => modalAbierto = false;
+
+    // ----- Buscador de producto -----
+
+    static string Etiqueta(ColorDto c) => $"{c.Codigo.Trim()} - {c.Descripcion}";
+
+    // Cada palabra escrita debe estar en el código o en el nombre (sin importar mayúsculas)
+    List<ColorDto> Coincidencias
+    {
+        get
+        {
+            var palabras = mBusqueda.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return colores
+                .Where(c =>
+                {
+                    var texto = Etiqueta(c);
+                    return palabras.All(p => texto.Contains(p, StringComparison.OrdinalIgnoreCase));
+                })
+                .Take(30)
+                .ToList();
+        }
+    }
+
+    void CambioBusqueda(ChangeEventArgs e)
+    {
+        mBusqueda = e.Value?.ToString() ?? "";
+        mListaAbierta = true;
+
+        // Si lo escrito coincide exactamente con un producto, queda elegido
+        var escrito = mBusqueda.Trim();
+        var exacto = colores.FirstOrDefault(c =>
+            string.Equals(Etiqueta(c), escrito, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(c.Codigo.Trim(), escrito, StringComparison.OrdinalIgnoreCase));
+
+        mColor = exacto?.Codigo ?? "";
+        if (mColor != "") mFaltan.Remove("color");
+    }
+
+    void AbrirLista() => mListaAbierta = true;
+
+    void CerrarLista() => mListaAbierta = false;
+
+    void Elegir(ColorDto color)
+    {
+        mColor = color.Codigo;
+        mBusqueda = Etiqueta(color);
+        mListaAbierta = false;
+        mFaltan.Remove("color");
+    }
+
+    void Tecla(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") mListaAbierta = false;
+        else if (e.Key == "Enter" && mColor == "" && Coincidencias.FirstOrDefault() is { } primero) Elegir(primero);
+    }
+
+    void GuardarLinea()
+    {
+        mFaltan.Clear();
+
+        if (string.IsNullOrWhiteSpace(mColor))
+        {
+            mFaltan.Add("color");
+            mTextoColor = "Seleccione un producto de la lista";
+        }
+        else
+        {
+            var repetido = modelo.Detalles
+                .Where((d, i) => i != indiceEdicion)
+                .Any(d => string.Equals(d.Color.Trim(), mColor.Trim(), StringComparison.OrdinalIgnoreCase));
+
+            if (repetido)
+            {
+                mFaltan.Add("color");
+                mTextoColor = "Ese producto ya está en el pedido";
+            }
+        }
+
+        if (mCantidad is null or <= 0) mFaltan.Add("cantidad");
+        if (mPrecio < 0) mFaltan.Add("precio");
+
+        if (mFaltan.Count > 0) return;
+
+        var linea = new PedidoDetalleCrearDto
+        {
+            Color = mColor.Trim(),
+            Cantidad = mCantidad!.Value,
+            PrecioCotizacion = mPrecio
+        };
+
+        if (indiceEdicion >= 0 && indiceEdicion < modelo.Detalles.Count) modelo.Detalles[indiceEdicion] = linea;
+        else modelo.Detalles.Add(linea);
+
+        faltan.Remove("detalles");
+        modalAbierto = false;
+    }
+
+    void Quitar(int indice)
+    {
+        if (Bloqueado) return;
+
+        if (indice >= 0 && indice < modelo.Detalles.Count) modelo.Detalles.RemoveAt(indice);
+    }
+
+    // ----- Guardar -----
+
+    bool Validar(out string mensaje)
+    {
+        faltan.Clear();
+
+        static bool Vacio(string? s) => string.IsNullOrWhiteSpace(s);
+
+        if (modelo.Cliente <= 0) faltan.Add("cliente");
+        if (modelo.Asesor <= 0) faltan.Add("asesor");
+        if (!EsNuevo && modelo.Estado <= 0) faltan.Add("estado");
+        if (Vacio(modelo.Direccion)) faltan.Add("direccion");
+        if (modelo.Cliente > 0 && Vacio(modelo.Ciudad)) faltan.Add("ciudad");
+        if (modelo.Detalles.Count == 0) faltan.Add("detalles");
+        if (ComentarioObligatorio && Vacio(modelo.ObservacionesAsesor)) faltan.Add("obsasesor");
+
+        mensaje = faltan.Contains("detalles") && faltan.Count == 1
+            ? "Agregue al menos un producto al pedido."
+            : "Complete los datos obligatorios marcados en rojo.";
+
+        return faltan.Count == 0;
+    }
+
+    async Task Guardar()
+    {
+        error = null;
+
+        if (!Validar(out var mensaje))
+        {
+            error = mensaje;
+            Avisos.Error(mensaje);
+            return;
+        }
+
+        modelo.Direccion = modelo.Direccion.Trim();
+        modelo.ObservacionesCliente = Limpiar(modelo.ObservacionesCliente);
+        modelo.ObservacionesAsesor = Limpiar(modelo.ObservacionesAsesor);
+        modelo.ObservacionesFacturador = Limpiar(modelo.ObservacionesFacturador);
+
+        guardando = true;
+
+        var resultado = EsNuevo
+            ? await Api.PostAsync<PedidoDto>("api/pedidos", modelo)
+            : await Api.PutAsync<PedidoDto>($"api/pedidos/{Codigo}", modelo);
+
+        if (resultado.Ok)
+        {
+            Avisos.Exito(EsNuevo ? "Pedido guardado correctamente." : "Pedido actualizado correctamente.");
+            Nav.NavigateTo(RutaLista);
+            return;
+        }
+
+        error = resultado.Error ?? "No se pudo guardar el pedido.";
+        Avisos.Error(error);
+        guardando = false;
+    }
+
+    static string? Limpiar(string? texto) => string.IsNullOrWhiteSpace(texto) ? null : texto.Trim();
+
+    void Volver() => Nav.NavigateTo(RutaLista);
+}

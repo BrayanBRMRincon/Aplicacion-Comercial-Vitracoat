@@ -1,0 +1,57 @@
+﻿/* wwwroot/css/Pqrs.css - PQRS */
+.pq-ayuda {
+    display: block;
+    margin-top: 4px;
+    font-size: .8rem;
+    opacity: .7;
+}
+
+.ped-estado.pq-cerrado {
+    background: #e8f5e9;
+    color: #2e7d32;
+}
+
+.pq-opciones {
+    display: flex;
+    gap: 8px;
+}
+
+.pq-opcion {
+    flex: 1;
+    padding: 12px;
+    border: 1px solid rgba(128, 128, 128, .4);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+    .pq-opcion.pq-activa {
+        background: #ff9800;
+        border-color: #ff9800;
+        color: #212529;
+        font-weight: 600;
+    }
+
+    .pq-opcion:disabled {
+        cursor: default;
+        opacity: .85;
+    }
+
+html[data-tema="oscuro"] .ped-estado.pq-cerrado {
+    background: rgba(46, 125, 50, .25);
+    color: #81c784;
+}
+
+/* Separación entre bloques del formulario (rejillas y campos sueltos) */
+.ped-form .ped-rejilla + .ped-rejilla,
+.ped-form .ped-rejilla + .campo,
+.ped-form .campo + .campo,
+.ped-form .campo + .ped-rejilla {
+    margin-top: 16px;
+}
+
+.ped-form > .campo + .barra-botones,
+.ped-form > .msg-campo + .campo {
+    margin-top: 16px;
+}

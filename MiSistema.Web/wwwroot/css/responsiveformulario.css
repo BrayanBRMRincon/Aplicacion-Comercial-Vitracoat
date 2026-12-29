@@ -1,0 +1,101 @@
+﻿/* ===== Formulario responsive (agregar AL FINAL de wwwroot/css/componentes.css) ===== */
+.formulario {
+    width: 100%;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 16px;
+    box-sizing: border-box;
+}
+
+    .formulario *,
+    .formulario *::before,
+    .formulario *::after {
+        box-sizing: border-box;
+    }
+
+.rejilla {
+    display: grid;
+    grid-template-columns: 1fr; /* celular: una columna */
+    gap: 14px 16px;
+}
+
+.campo {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+    .campo.ancho {
+        grid-column: 1 / -1;
+    }
+
+    .campo label {
+        font-size: .85rem;
+        color: #555;
+    }
+
+    .campo input,
+    .campo select,
+    .campo textarea {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        padding: 10px 12px;
+        font-size: 1rem;
+        border: 1px solid #cfd4da;
+        border-radius: 6px;
+        background: #fff;
+    }
+
+        .campo input.invalido,
+        .campo select.invalido {
+            border-color: #d93025;
+            background: #fff6f5;
+        }
+
+.msg-campo {
+    color: #d93025;
+    font-size: .8rem;
+}
+
+.msg-error {
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #fdecea;
+    color: #b3261e;
+}
+
+.barra-botones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 18px;
+    flex-wrap: wrap;
+}
+
+/* Tableta y escritorio: dos columnas */
+@media (min-width: 640px) {
+    .rejilla {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* Escritorio ancho: tres columnas */
+@media (min-width: 1000px) {
+    .formulario {
+        max-width: 1100px;
+    }
+
+    .rejilla {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* Celular: botones a todo el ancho */
+@media (max-width: 479px) {
+    .barra-botones > button {
+        flex: 1 1 100%;
+    }
+}

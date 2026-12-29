@@ -1,0 +1,18 @@
+﻿/* Desarrollos: complementos sobre pedidos.css */
+.des-seccion {
+    margin: 22px 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 2px solid #e69500;
+    font-size: 15px;
+    font-weight: 600;
+    color: #b25e00;
+}
+
+    .des-seccion:first-of-type {
+        margin-top: 6px;
+    }
+
+.ped-detalle .des-color {
+    font-weight: 600;
+    color: #444;
+}

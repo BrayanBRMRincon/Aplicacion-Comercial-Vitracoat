@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="MiSistema.Api/MiSistema.Api.csproj" />
+  <Project Path="MiSistema.Shared/MiSistema.Shared.csproj" />
+  <Project Path="MiSistema.Web/MiSistema.Web.csproj" />
+</Solution>

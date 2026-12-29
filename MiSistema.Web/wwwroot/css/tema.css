@@ -1,0 +1,106 @@
+﻿/* ===== Modo oscuro =====
+   Se activa con <html data-tema="oscuro">. Invierte los colores de toda la página
+   (así cubre también las pantallas que se agreguen después) y deja las imágenes como están. */
+
+html[data-tema="oscuro"] {
+    filter: invert(0.92) hue-rotate(180deg);
+    background: #fff; /* se invierte a casi negro, también detrás del contenido */
+}
+
+    html[data-tema="oscuro"] img,
+    html[data-tema="oscuro"] video,
+    html[data-tema="oscuro"] picture,
+    html[data-tema="oscuro"] canvas {
+        filter: invert(1) hue-rotate(180deg) brightness(1.08);
+    }
+
+/* Barras de desplazamiento y controles nativos (listas desplegables, calendario) en oscuro */
+html[data-tema="oscuro"] {
+    color-scheme: dark;
+}
+
+/* Botón del tema: visible y con texto. En modo claro ofrece "Oscuro"; en modo oscuro ofrece "Claro" */
+.btn-tema {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-right: 4px;
+    padding: 5px 12px;
+    border: 1.5px solid #e69500;
+    border-radius: 20px;
+    background: #fff3e0;
+    color: #b25e00;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .15s, color .15s;
+}
+
+    .btn-tema:hover {
+        background: #e69500;
+        color: #fff;
+    }
+
+    .btn-tema i {
+        font-size: 15px;
+    }
+
+    /* Por defecto (tema claro) se ve la luna y "Oscuro" */
+    .btn-tema .ico-sol,
+    .btn-tema .txt-claro {
+        display: none;
+    }
+
+html[data-tema="oscuro"] .btn-tema .ico-luna,
+html[data-tema="oscuro"] .btn-tema .txt-oscuro {
+    display: none;
+}
+
+html[data-tema="oscuro"] .btn-tema .ico-sol {
+    display: inline;
+}
+
+html[data-tema="oscuro"] .btn-tema .txt-claro {
+    display: inline;
+}
+
+/* En celular solo el icono, para que no falte espacio en la barra */
+@media (max-width: 640px) {
+    .btn-tema {
+        padding: 6px 9px;
+    }
+
+        .btn-tema span {
+            display: none !important;
+        }
+}
+
+/* Ventana de confirmación para cerrar sesión */
+.confirmar-salida {
+    max-width: 380px;
+    margin-top: 80px;
+}
+
+    .confirmar-salida p {
+        margin: 0 0 20px;
+    }
+
+.confirmar-botones {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+/* Ventana "Enviar por correo" */
+.confirmar-salida .correo-ayuda {
+    margin: 0 0 14px;
+    color: #666;
+    font-size: .85rem;
+}
+
+.confirmar-salida textarea {
+    width: 100%;
+    box-sizing: border-box;
+}

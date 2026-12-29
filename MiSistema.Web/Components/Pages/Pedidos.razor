@@ -1,0 +1,256 @@
+﻿@page "/mis-pedidos"
+@page "/pedidos-asesores"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+
+<PageTitle>Pedidos</PageTitle>
+
+@if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (error is not null)
+{
+    <p class="estado error">
+        @error
+        <button class="enlace" @onclick="Recargar">Reintentar</button>
+    </p>
+}
+else if (ElegirAsesor)
+{
+    <div class="ped-filtros">
+        <div class="ped-buscar">
+            <i class="bi bi-search"></i>
+            <input type="search" placeholder="Buscar asesor" @bind="buscarAsesor" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (AsesoresFiltrados.Count == 0)
+    {
+        <p class="estado">No hay asesores para mostrar.</p>
+    }
+    else
+    {
+        <div class="ped-resumen">
+            <span>Total: <b>@pedidos.Count</b></span>
+            @foreach (var e in ResumenEstados)
+            {
+                <span class="ped-chip @(e.Cantidad == 0 ? "ped-chip-cero" : "")"><b>@e.Cantidad</b> @e.Estado</span>
+            }
+        </div>
+
+        <div class="ped-lista">
+            @foreach (var a in AsesoresFiltrados)
+            {
+                var total = Total(a);
+                var porEstado = PorEstado(a);
+                <div class="ped-item clicable" @onclick="() => ElegirUno(a)">
+                    <div class="ped-izq">
+                        <div class="ped-cliente">@a.Texto</div>
+                        <div class="ped-detalle">@total @(total == 1 ? "pedido" : "pedidos")</div>
+                    </div>
+                    <div class="ped-chips">
+                        @foreach (var e in porEstado)
+                        {
+                            <span class="ped-chip @(e.Cantidad == 0 ? "ped-chip-cero" : "")"><b>@e.Cantidad</b> @e.Estado</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+else
+{
+    @if (asesorSel is not null)
+    {
+        <div class="ped-asesor-barra">
+            <button type="button" class="enlace" @onclick="VolverAsesores"><i class="bi bi-arrow-left"></i> Asesores</button>
+            <strong>@asesorSel.Texto</strong>
+        </div>
+    }
+
+    <div class="ped-filtros">
+        <div class="ped-buscar">
+            <i class="bi bi-search"></i>
+            <input type="search" placeholder="Buscar por cliente, ciudad o número"
+                   @bind="buscar" @bind:event="oninput" />
+        </div>
+
+        <select class="ped-estado-filtro" @bind="estadoFiltro">
+            <option value="">Todos los estados</option>
+            @foreach (var e in Estados)
+            {
+                <option value="@e">@e</option>
+            }
+        </select>
+    </div>
+
+    @if (Filtrados.Count == 0)
+    {
+        <p class="estado">No hay pedidos para mostrar.</p>
+    }
+    else
+    {
+        <div class="ped-lista">
+            @foreach (var p in Filtrados)
+            {
+                <div class="ped-item clicable" @onclick="() => Abrir(p.Codigo)">
+                    <div class="ped-izq">
+                        <div class="ped-cliente">@p.ClienteNombre</div>
+                        <div class="ped-detalle">
+                            #@p.Codigo · @p.Fecha.ToString("dd/MM/yyyy") · @p.CiudadNombre
+                        </div>
+                        <div class="ped-detalle">
+                            @p.Detalles.Count @(p.Detalles.Count == 1 ? "color" : "colores")
+                        </div>
+                    </div>
+                    <span class="ped-estado">@p.EstadoNombre</span>
+                </div>
+            }
+        </div>
+    }
+
+    <button class="fab" title="Nuevo pedido" @onclick="Nuevo"><i class="bi bi-plus-lg"></i></button>
+}
+
+@code {
+    List<PedidoDto> pedidos = new();
+    List<AsesorItem> asesores = new();
+    AsesorItem? asesorSel;
+    string buscarAsesor = "";
+    string buscar = "";
+    string estadoFiltro = "";
+    bool cargando = true;
+    string? error;
+    string? rutaCargada;
+
+    // "Mis pedidos" muestra solo los del asesor; "Pedidos asesores" muestra todos
+    bool Mios => RutaActual().StartsWith("mis-pedidos", StringComparison.OrdinalIgnoreCase);
+
+    // En "Pedidos asesores" primero se elige el asesor y luego se ven sus pedidos
+    bool ElegirAsesor => !Mios && asesorSel is null;
+
+    class AsesorItem
+    {
+        public int Codigo { get; set; }
+        public string? Nombres { get; set; }
+        public string? Apellidos { get; set; }
+        public string Texto => $"{Nombres} {Apellidos}".Trim();
+    }
+
+    // Cada pedido trae el nombre de su asesor: con él se cuentan los pedidos de cada uno
+    int Total(AsesorItem a) => pedidos.Count(p => string.Equals(p.AsesorNombre?.Trim(), a.Texto, StringComparison.OrdinalIgnoreCase));
+
+    // Nombres de todos los estados del catálogo (para mostrar también los que tienen 0)
+    List<string> nombresEstados = new();
+
+    IEnumerable<string> TodosEstados => nombresEstados
+        .Concat(pedidos.Select(r => r.EstadoNombre))
+        .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    // Cantidad de registros del asesor en cada estado (incluye los estados con 0)
+    List<(string Estado, int Cantidad)> PorEstado(AsesorItem a) => TodosEstados
+        .Select(e => (e, pedidos.Count(r =>
+            string.Equals(r.AsesorNombre?.Trim(), a.Texto, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(r.EstadoNombre, e, StringComparison.OrdinalIgnoreCase))))
+        .ToList();
+
+    // Cantidad total en cada estado, de todos los asesores
+    List<(string Estado, int Cantidad)> ResumenEstados => TodosEstados
+        .Select(e => (e, pedidos.Count(r => string.Equals(r.EstadoNombre, e, StringComparison.OrdinalIgnoreCase))))
+        .ToList();
+
+    List<AsesorItem> AsesoresFiltrados
+    {
+        get
+        {
+            var texto = buscarAsesor.Trim();
+            return asesores
+                .Where(a => texto == "" || a.Texto.Contains(texto, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(a => a.Texto)
+                .ToList();
+        }
+    }
+
+    async Task ElegirUno(AsesorItem a)
+    {
+        asesorSel = a;
+        await Cargar();
+    }
+
+    async Task VolverAsesores()
+    {
+        asesorSel = null;
+        await Cargar();
+    }
+
+    string RutaActual() => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+
+    IEnumerable<string> Estados => pedidos.Select(p => p.EstadoNombre).Distinct().OrderBy(x => x);
+
+    List<PedidoDto> Filtrados
+    {
+        get
+        {
+            var texto = buscar.Trim();
+            return pedidos
+                .Where(p => estadoFiltro == "" || p.EstadoNombre == estadoFiltro)
+                .Where(p => texto == ""
+                    || p.ClienteNombre.Contains(texto, StringComparison.OrdinalIgnoreCase)
+                    || p.CiudadNombre.Contains(texto, StringComparison.OrdinalIgnoreCase)
+                    || p.AsesorNombre.Contains(texto, StringComparison.OrdinalIgnoreCase)
+                    || p.Codigo.ToString() == texto)
+                .OrderByDescending(p => p.Codigo)
+                .ToList();
+        }
+    }
+
+    // Se vuelve a cargar al cambiar entre "Mis pedidos" y "Pedidos asesores"
+    protected override async Task OnParametersSetAsync()
+    {
+        var ruta = RutaActual();
+        if (ruta == rutaCargada) return;
+        rutaCargada = ruta;
+        asesorSel = null;
+        buscarAsesor = "";
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+        buscar = "";
+        estadoFiltro = "";
+
+        var url = "api/pedidos";
+        if (Mios && Sesion.Actual?.Asesor is int asesor) url += $"?asesor={asesor}";
+        else if (asesorSel is not null) url += $"?asesor={asesorSel.Codigo}";
+
+        var resultado = await Api.GetAsync<List<PedidoDto>>(url);
+        if (resultado.Ok) pedidos = resultado.Datos ?? new();
+        else error = resultado.Error ?? "No se pudieron cargar los pedidos.";
+
+        // Para elegir asesor se necesitan todos los pedidos (para contarlos) y la lista de asesores
+        if (error is null && ElegirAsesor)
+        {
+            var r = await Api.GetAsync<List<AsesorItem>>("api/asesores");
+            if (r.Ok) asesores = r.Datos ?? new();
+            else error = r.Error ?? "No se pudieron cargar los asesores.";
+
+            var re = await Api.GetAsync<List<EstadoPedidoDto>>("api/pedidos/estados");
+            if (re.Ok) nombresEstados = (re.Datos ?? new()).OrderBy(e => e.Codigo).Select(e => e.Descripcion).ToList();
+        }
+
+        cargando = false;
+    }
+
+    Task Recargar() => Cargar();
+
+    void Abrir(int codigo) => Nav.NavigateTo($"pedidos/{codigo}");
+
+    void Nuevo() => Nav.NavigateTo("pedidos/nuevo");
+}

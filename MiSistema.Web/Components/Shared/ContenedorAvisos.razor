@@ -1,0 +1,21 @@
+﻿@implements IDisposable
+@inject AvisoService Servicio
+
+<div class="avisos" aria-live="polite">
+    @foreach (var a in Servicio.Lista)
+    {
+        <div class="aviso @(a.Tipo == TipoAviso.Exito ? "aviso-exito" : "aviso-error")" role="alert" @key="a.Id">
+            <i class="bi @(a.Tipo == TipoAviso.Exito ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill")"></i>
+            <span class="aviso-texto">@a.Texto</span>
+            <button type="button" class="aviso-cerrar" title="Cerrar" @onclick="() => Servicio.Quitar(a.Id)">×</button>
+        </div>
+    }
+</div>
+
+@code {
+    protected override void OnInitialized() => Servicio.Cambio += Refrescar;
+
+    void Refrescar() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Servicio.Cambio -= Refrescar;
+}

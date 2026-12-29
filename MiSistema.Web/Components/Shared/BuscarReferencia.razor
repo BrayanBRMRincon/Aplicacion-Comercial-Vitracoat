@@ -1,0 +1,103 @@
+﻿@* Lista desplegable de colores (referencias): al escribir se filtra por código o nombre *@
+<div class="bc-combo">
+    <input id="@Id" type="text" autocomplete="off" class="@(Invalido ? "invalido" : "")"
+           placeholder="@Placeholder"
+           value="@Mostrado" @oninput="Escribir"
+           @onfocus="Abrir" @onclick="Abrir" @onblur="Cerrar"
+           disabled="@Deshabilitado" />
+    <i class="bi bi-chevron-down bc-flecha"></i>
+
+    @if (abierto && !Deshabilitado)
+    {
+        <div class="bc-lista">
+            @foreach (var c in Coincidencias)
+            {
+                @* mousedown (no click): ocurre antes de que el campo pierda el foco y cierre la lista *@
+                <div class="bc-item @(c.Codigo.Trim() == (Value ?? "").Trim() ? "bc-actual" : "")"
+                     @onmousedown="() => Elegir(c)" @onmousedown:preventDefault="true">
+                    <strong>@c.Descripcion</strong>
+                    <small>@c.Codigo.Trim()</small>
+                </div>
+            }
+            @if (Coincidencias.Count == 0)
+            {
+                <span class="bc-vacio">@(Colores.Count == 0 ? "No hay colores disponibles." : "No hay colores con ese texto.")</span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "referencia";
+    [Parameter] public List<ColorDto> Colores { get; set; } = new();
+    [Parameter] public string? Value { get; set; }                 // código del color elegido
+    [Parameter] public string? Texto { get; set; }                 // lo que se muestra si el color elegido no se encuentra en la lista
+    [Parameter] public EventCallback<ColorDto?> Elegido { get; set; }
+    [Parameter] public bool Invalido { get; set; }
+    [Parameter] public bool Deshabilitado { get; set; }
+
+    bool abierto, editando;
+    string busqueda = "";
+
+    static string Etiqueta(ColorDto c) => $"{c.Codigo.Trim()} - {c.Descripcion}";
+
+    ColorDto? Actual => string.IsNullOrWhiteSpace(Value)
+        ? null
+        : Colores.FirstOrDefault(c => c.Codigo.Trim() == Value.Trim());
+
+    string TextoElegido => Actual is { } a ? Etiqueta(a) : Texto ?? "";
+
+    string Mostrado => editando ? busqueda : TextoElegido;
+
+    string Placeholder => editando && TextoElegido != "" ? TextoElegido : "Seleccione o escriba el color";
+
+    // Cada palabra escrita debe estar en el código o en el nombre (sin importar mayúsculas)
+    List<ColorDto> Coincidencias
+    {
+        get
+        {
+            var palabras = (editando ? busqueda : "")
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return Colores
+                .Where(c => palabras.All(p =>
+                    c.Codigo.Contains(p, StringComparison.OrdinalIgnoreCase)
+                    || (c.Descripcion ?? "").Contains(p, StringComparison.OrdinalIgnoreCase)))
+                .OrderBy(c => c.Codigo)
+                .Take(60)
+                .ToList();
+        }
+    }
+
+    void Abrir()
+    {
+        if (Deshabilitado) return;
+        if (!editando)
+        {
+            editando = true;
+            busqueda = "";
+        }
+        abierto = true;
+    }
+
+    void Cerrar()
+    {
+        abierto = false;
+        editando = false;
+        busqueda = "";
+    }
+
+    void Escribir(ChangeEventArgs e)
+    {
+        editando = true;
+        busqueda = e.Value?.ToString() ?? "";
+        abierto = true;
+    }
+
+    async Task Elegir(ColorDto c)
+    {
+        abierto = false;
+        editando = false;
+        busqueda = "";
+        await Elegido.InvokeAsync(c);
+    }
+}

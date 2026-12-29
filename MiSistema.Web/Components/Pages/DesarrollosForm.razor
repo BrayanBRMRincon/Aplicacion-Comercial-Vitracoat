@@ -1,0 +1,714 @@
+﻿@page "/desarrollos/nuevo"
+@page "/desarrollos/{Codigo:int}"
+@attribute [Authorize]
+@using System.Globalization
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+@inject AvisoService Avisos
+
+<PageTitle>Desarrollo</PageTitle>
+
+@if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (errorCarga is not null)
+{
+    <p class="estado error">@errorCarga</p>
+    <button class="btn-secundario" @onclick="Volver">Volver</button>
+}
+else
+{
+    <EditForm Model="modelo" OnSubmit="Guardar" novalidate class="formulario ped-form">
+
+        @if (catalogosFallidos.Count > 0)
+        {
+            <div class="msg-error">
+                No se encontró la ruta de estas listas en la API: @string.Join(", ", catalogosFallidos).
+                Revise en Swagger cómo se llaman y agréguelas en <code>Listas</code> (sección @@code de este archivo).
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(MensajeBloqueo))
+        {
+            <div class="ped-info">@MensajeBloqueo</div>
+        }
+
+        @* ---------- Cliente ---------- *@
+        <div class="des-seccion">Cliente</div>
+        <div class="ped-rejilla">
+
+            <div class="campo">
+                <label>Fecha</label>
+                <input type="text" value="@fecha.ToString("dd/MM/yyyy HH:mm")" disabled />
+            </div>
+
+            <CampoSelect Etiqueta="Asesor" Opciones="asesores" @bind-Value="modelo.Asesor"
+                         Invalido="@faltan.Contains("asesor")" Deshabilitado="@(EsAsesor || BloqueoDatos || !EsNuevo)" />
+
+            <div class="campo">
+                <label for="cliente">Cliente</label>
+                <BuscarCliente Id="cliente" Clientes="clientes" Value="modelo.Cliente"
+                               ValueChanged="@((int v) => CambioCliente(v))"
+                               Invalido="@faltan.Contains("cliente")" Deshabilitado="@(BloqueoDatos || !EsNuevo)" />
+                @Falta("cliente")
+            </div>
+
+            <div class="campo">
+                <label for="nit">NIT</label>
+                <input id="nit" type="text" maxlength="15" @bind="modelo.Nit" @bind:event="oninput" disabled="@BloqueoDatos" />
+            </div>
+
+            <div class="campo">
+                <label for="contacto">Contacto</label>
+                <input id="contacto" type="text" maxlength="70" class="@Inv("contacto")"
+                       @bind="modelo.Contacto" @bind:event="oninput" disabled="@BloqueoDatos" />
+                @Falta("contacto")
+            </div>
+
+            <div class="campo">
+                <label for="celular">Celular</label>
+                <input id="celular" type="text" maxlength="30" class="@Inv("celular")"
+                       @bind="modelo.Celular" @bind:event="oninput" disabled="@BloqueoDatos" />
+                @Falta("celular")
+            </div>
+        </div>
+
+        @* ---------- Desarrollo ---------- *@
+        <div class="des-seccion">Desarrollo</div>
+        <div class="ped-rejilla">
+            <CampoSelect Etiqueta="Tipo de desarrollo" Opciones='Cat("tipodesarrollo")' @bind-Value="modelo.TipoDesarrollo"
+                         Invalido="@faltan.Contains("tipodesarrollo")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Tipo de muestra" Opciones='Cat("tipomuestra")' @bind-Value="modelo.TipoMuestra"
+                         Invalido="@faltan.Contains("tipomuestra")" Deshabilitado="@BloqueoDatos" />
+
+            <div class="campo">
+                <label for="transporte">Información de transporte</label>
+                <input id="transporte" type="text" maxlength="100" class="@Inv("transporte")"
+                       @bind="modelo.InformacionTransporte" @bind:event="oninput" disabled="@BloqueoDatos" />
+                @Falta("transporte")
+            </div>
+
+            <div class="campo">
+                <label for="precio">Precio objetivo</label>
+                <input id="precio" type="text" inputmode="decimal" class="@Inv("precio")"
+                       placeholder="$ 0" value="@precioTxt" @onchange="CambioPrecio" disabled="@BloqueoDatos" />
+                @Falta("precio")
+            </div>
+
+            <div class="campo">
+                <label for="consumo">Consumo estimado</label>
+                <input id="consumo" type="text" inputmode="numeric" class="@Inv("consumo")"
+                       value="@consumoTxt" @oninput="e => consumoTxt = e.Value?.ToString() ?? string.Empty" disabled="@BloqueoDatos" />
+                @Falta("consumo")
+            </div>
+        </div>
+
+        @* ---------- Color y sistema ---------- *@
+        <div class="des-seccion">Color y sistema</div>
+        <div class="ped-rejilla">
+            <div class="campo">
+                <label for="nombrecolor">Nombre del color</label>
+                <input id="nombrecolor" type="text" maxlength="100" class="@Inv("nombrecolor")"
+                       @bind="modelo.NombreColor" @bind:event="oninput" disabled="@BloqueoDatos" />
+                @Falta("nombrecolor")
+            </div>
+
+            <CampoSelect Etiqueta="Sistema" Opciones='Cat("sistema")' @bind-Value="modelo.Sistema"
+                         Invalido="@faltan.Contains("sistema")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Acabado" Opciones='Cat("acabado")' @bind-Value="modelo.Acabado"
+                         Invalido="@faltan.Contains("acabado")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Sustrato" Opciones='Cat("sustrato")' @bind-Value="modelo.Sustrato"
+                         Invalido="@faltan.Contains("sustrato")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Pretratamiento" Opciones='Cat("pretratamiento")' @bind-Value="modelo.Pretratamiento"
+                         Invalido="@faltan.Contains("pretratamiento")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Método de aplicación" Opciones='Cat("metodoaplicacion")' @bind-Value="modelo.MetodoAplicacion"
+                         Invalido="@faltan.Contains("metodoaplicacion")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Modo de recuperación" Opciones='Cat("modorecuperacion")' @bind-Value="modelo.ModoRecuperacion"
+                         Invalido="@faltan.Contains("modorecuperacion")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Tipo de luz" Opciones='Cat("tipoluz")' @bind-Value="modelo.TipoLuz"
+                         Invalido="@faltan.Contains("tipoluz")" Deshabilitado="@BloqueoDatos" />
+
+            <div class="campo">
+                <label for="tiempo">Tiempo de curado</label>
+                <input id="tiempo" type="text" inputmode="numeric" class="@Inv("tiempo")"
+                       value="@tiempoTxt" @oninput="e => tiempoTxt = e.Value?.ToString() ?? string.Empty" disabled="@BloqueoDatos" />
+                @Falta("tiempo")
+            </div>
+
+            <div class="campo">
+                <label for="temperatura">Temperatura de curado</label>
+                <input id="temperatura" type="text" inputmode="numeric" class="@Inv("temperatura")"
+                       value="@temperaturaTxt" @oninput="e => temperaturaTxt = e.Value?.ToString() ?? string.Empty" disabled="@BloqueoDatos" />
+                @Falta("temperatura")
+            </div>
+        </div>
+
+        @* ---------- Características ---------- *@
+        <div class="des-seccion">Características</div>
+        <div class="ped-rejilla">
+            <CampoSelect Etiqueta="Brillo" Opciones='Cat("brillo")' @bind-Value="modelo.Brillo"
+                         Invalido="@faltan.Contains("brillo")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Ángulo" Opciones='Cat("angulo")' @bind-Value="modelo.Angulo"
+                         Invalido="@faltan.Contains("angulo")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Espesor" Opciones='Cat("espesor")' @bind-Value="modelo.Espesor"
+                         Invalido="@faltan.Contains("espesor")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Flexibilidad" Opciones='Cat("flexibilidad")' @bind-Value="modelo.Flexibilidad"
+                         Invalido="@faltan.Contains("flexibilidad")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Resistencia salina" Opciones='Cat("resistenciasalina")' @bind-Value="modelo.ResistenciaSalina"
+                         Invalido="@faltan.Contains("resistenciasalina")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Resistencia UV" Opciones='Cat("resistenciauv")' @bind-Value="modelo.ResistenciaUv"
+                         Invalido="@faltan.Contains("resistenciauv")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Impacto indirecto" Opciones='Cat("impactoindirecto")' @bind-Value="modelo.ImpactoIndirecto"
+                         Invalido="@faltan.Contains("impactoindirecto")" Deshabilitado="@BloqueoDatos" />
+            <CampoSelect Etiqueta="Dureza" Opciones='Cat("dureza")' @bind-Value="modelo.Dureza"
+                         Invalido="@faltan.Contains("dureza")" Deshabilitado="@BloqueoDatos" />
+        </div>
+
+        <CampoObservacion Id="obsAsesor"
+                          Etiqueta="@(ObservacionObligatoria ? "Observaciones del asesor (obligatorio)" : "Observaciones del asesor")"
+                          Filas="3" Maximo="250"
+                          Deshabilitado="@BloqueoObservacion" @bind-Value="modelo.ObservacionesAsesor" />
+        @Falta("obsasesor", "Explique en las observaciones por qué cierra o rechaza el desarrollo")
+
+        @* ---------- Seguimiento: solo si el estado elegido es Entregado/Aprobado ---------- *@
+        @if (VentaSeleccionada)
+        {
+            <div class="des-seccion">Seguimiento</div>
+            <div class="ped-rejilla">
+                <div class="campo">
+                    <label>¿Generó venta?</label>
+                    <div class="segmentos">
+                        <button type="button" class="segmento @(modelo.GeneroVenta == true ? "activo" : "")"
+                                disabled="@BloqueoSeguimiento" @onclick="() => modelo.GeneroVenta = true">
+                            Sí
+                        </button>
+                        <button type="button" class="segmento @(modelo.GeneroVenta == false ? "activo" : "")"
+                                disabled="@BloqueoSeguimiento" @onclick="() => modelo.GeneroVenta = false">
+                            No
+                        </button>
+                    </div>
+                    @Falta("generoventa")
+                </div>
+
+                <div class="campo">
+                    <label for="vendida">Cantidad vendida</label>
+                    <input id="vendida" type="text" inputmode="decimal" class="@Inv("vendida")"
+                           value="@vendidaTxt" @oninput="e => vendidaTxt = e.Value?.ToString() ?? string.Empty"
+                           disabled="@BloqueoSeguimiento" />
+                    @Falta("vendida", "Cantidad obligatoria")
+                </div>
+            </div>
+        }
+
+        <div class="campo">
+            <label>Estado</label>
+            <div class="segmentos">
+                @foreach (var e in EstadosDisponibles)
+                {
+                    <button type="button" class="segmento @(modelo.Estado == e.Codigo ? "activo" : "")"
+                            disabled="@(!EstadoEditable)" @onclick="() => modelo.Estado = e.Codigo">
+                        @e.Texto
+                    </button>
+                }
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorGuardar))
+        {
+            <div class="msg-error">@errorGuardar</div>
+        }
+
+        <div class="barra-botones">
+            @if (!BloqueoTotal)
+            {
+                <button type="submit" class="btn-primario" disabled="@guardando">
+                    @(guardando ? "Guardando…" : "Guardar")
+                </button>
+            }
+            @if (PuedeEnviarCorreo)
+            {
+                <EnviarCorreo Construir="ConstruirCorreo" Asesor="modelo.Asesor" />
+            }
+            <button type="button" class="btn-secundario" @onclick="Volver">@(BloqueoTotal ? "Volver" : "Cancelar")</button>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int? Codigo { get; set; }
+
+    // Cada lista se busca probando varias rutas posibles hasta que una responda.
+    // La que funciona se recuerda mientras la aplicación esté encendida, y no se vuelve a probar.
+    // (clave, singular, plural, plural con guiones)
+    static readonly (string Clave, string Singular, string Plural, string Guiones)[] Listas =
+    {
+        ("tipodesarrollo",    "tipodesarrollo",    "tiposdesarrollo",    "tipos-desarrollo"),
+        ("tipomuestra",       "tipomuestra",       "tiposmuestra",       "tipos-muestra"),
+        ("sistema",           "sistema",           "sistemas",           "sistemas"),
+        ("acabado",           "acabado",           "acabados",           "acabados"),
+        ("sustrato",          "sustrato",          "sustratos",          "sustratos"),
+        ("pretratamiento",    "pretratamiento",    "pretratamientos",    "pretratamientos"),
+        ("metodoaplicacion",  "metodoaplicacion",  "metodosaplicacion",  "metodos-aplicacion"),
+        ("modorecuperacion",  "modorecuperacion",  "modosrecuperacion",  "modos-recuperacion"),
+        ("tipoluz",           "tipoluz",           "tiposluz",           "tipos-luz"),
+        ("brillo",            "brillo",            "brillos",            "brillos"),
+        ("angulo",            "angulo",            "angulos",            "angulos"),
+        ("espesor",           "espesor",           "espesores",          "espesores"),
+        ("flexibilidad",      "flexibilidad",      "flexibilidades",     "flexibilidades"),
+        ("resistenciasalina", "resistenciasalina", "resistenciassalinas","resistencias-salinas"),
+        ("resistenciauv",     "resistenciauv",     "resistenciasuv",     "resistencias-uv"),
+        ("impactoindirecto",  "impactoindirecto",  "impactosindirectos", "impactos-indirectos"),
+        ("dureza",            "dureza",            "durezas",            "durezas"),
+    };
+
+    static IEnumerable<string> RutasPosibles(string singular, string plural, string guiones) => new[]
+    {
+        $"api/catalogos/{guiones}", $"api/catalogos/{plural}", $"api/catalogos/{singular}",
+        $"api/{guiones}", $"api/{plural}", $"api/{singular}",
+    }.Distinct();
+
+    static readonly string[] RutasEstados =
+    {
+        "api/desarrollos/estados", "api/desarrollos/estado",
+        "api/catalogos/estados-desarrollo", "api/catalogos/estadosdesarrollo", "api/catalogos/estadodesarrollo",
+        "api/catalogos/estados-desarrollos", "api/catalogos/estadosdesarrollos",
+        "api/estados-desarrollo", "api/estadosdesarrollo", "api/estadodesarrollo",
+    };
+
+    // Rutas ya descubiertas (clave de lista -> ruta que respondió bien)
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> RutasResueltas = new();
+
+    async Task<ApiResultado<List<OpcionCat>>> Probar(string clave, IEnumerable<string> rutas)
+    {
+        if (RutasResueltas.TryGetValue(clave, out var conocida))
+            return await Api.GetAsync<List<OpcionCat>>(conocida);
+
+        ApiResultado<List<OpcionCat>>? ultimo = null;
+        foreach (var ruta in rutas)
+        {
+            ultimo = await Api.GetAsync<List<OpcionCat>>(ruta);
+            if (ultimo.Ok)
+            {
+                RutasResueltas[clave] = ruta;
+                return ultimo;
+            }
+        }
+        return ultimo!;
+    }
+
+    DesarrolloEditarDto modelo = new();
+    DateTime fecha = DateTime.Now;
+    int estadoGuardado;
+
+    List<ClienteDto> clientes = new();
+    List<OpcionCat> asesores = new();
+    List<OpcionCat> estados = new();
+    readonly Dictionary<string, List<OpcionCat>> catalogos = new();
+    readonly List<string> catalogosFallidos = new();
+
+    // Campos numéricos como texto: así se acepta punto o coma y no depende de la cultura del equipo
+    string precioTxt = "", consumoTxt = "", tiempoTxt = "", temperaturaTxt = "", vendidaTxt = "";
+
+    bool cargando = true, guardando;
+    string? errorCarga, errorGuardar, rutaCargada;
+    readonly HashSet<string> faltan = new();
+
+    List<OpcionCat> Cat(string clave) => catalogos.TryGetValue(clave, out var l) ? l : new();
+
+    bool EsNuevo => Codigo is null;
+    bool EsAsesor => Sesion.Actual?.Rol is Roles.Asesor or Roles.AsesorTecnico;
+
+    static bool Contiene(string texto, string parte) =>
+        texto.Contains(parte, StringComparison.OrdinalIgnoreCase);
+
+    // Estado inicial: el que contenga "solicit"; si no, el de menor código
+    OpcionCat? EstadoInicial =>
+        estados.FirstOrDefault(e => Contiene(e.Texto, "solicit")) ?? estados.OrderBy(e => e.Codigo).FirstOrDefault();
+
+    string NombreEstadoGuardado => estados.FirstOrDefault(e => e.Codigo == estadoGuardado)?.Texto ?? "";
+
+    bool EstaEnInicial => EstadoInicial is not null && estadoGuardado == EstadoInicial.Codigo;
+
+    // Estados finales: rechazado/cancelado/anulado (negativos) y entregado/aprobado/finalizado (positivos)
+    static bool EsRechazo(string n) => Contiene(n, "rechaz") || Contiene(n, "cancel") || Contiene(n, "anulad");
+    static bool EsExito(string n) => Contiene(n, "entreg") || Contiene(n, "aprob") || Contiene(n, "finaliz") || Contiene(n, "complet");
+
+    bool EstaTerminado => EsRechazo(NombreEstadoGuardado) || EsExito(NombreEstadoGuardado);
+
+    // Un desarrollo en estado final no se puede modificar ni devolver a otro estado
+    // Producción solo consulta: no cambia nada
+    bool SoloLectura => Sesion.Actual?.Rol == Roles.Produccion;
+
+    bool BloqueoTotal => !EsNuevo && (EstaTerminado || SoloLectura);
+
+    // Un desarrollo guardado ya no cambia sus datos: solo el estado y el seguimiento
+    bool BloqueoDatos => !EsNuevo;
+
+    bool EsFinal(int codigo) =>
+        estados.FirstOrDefault(e => e.Codigo == codigo) is { } est && (EsRechazo(est.Texto) || EsExito(est.Texto));
+
+    // Cuando el asesor lleva un desarrollo guardado a un estado final, debe explicar por qué
+    bool ObservacionObligatoria => !EsNuevo && EsAsesor && !BloqueoTotal
+        && modelo.Estado != estadoGuardado && EsFinal(modelo.Estado);
+
+    // En un desarrollo guardado, la observación del asesor solo se abre en ese caso
+    bool BloqueoObservacion => BloqueoDatos && !ObservacionObligatoria;
+
+    // "¿Generó venta?" y "Cantidad vendida" solo aplican cuando el estado elegido es Entregado/Aprobado
+    bool VentaSeleccionada =>
+        estados.FirstOrDefault(e => e.Codigo == modelo.Estado) is { } est && EsExito(est.Texto);
+
+    // Se diligencian al llevarlo a ese estado (también lo puede hacer el asesor); luego quedan fijos
+    bool BloqueoSeguimiento => EsNuevo || BloqueoTotal;
+
+    bool EstadoEditable => !EsNuevo && !BloqueoTotal;
+
+    string MensajeBloqueo =>
+        EsNuevo ? ""
+        : SoloLectura ? "Solo puede consultar este desarrollo."
+        : EsRechazo(NombreEstadoGuardado) ? $"Este desarrollo está en estado «{NombreEstadoGuardado}» y no se puede modificar."
+        : EstaTerminado ? $"Este desarrollo ya está en estado «{NombreEstadoGuardado}» y no se puede modificar."
+        : EsAsesor ? "Solo se puede cambiar el estado del desarrollo (por ejemplo, rechazarlo o cerrarlo)."
+        : "Solo se pueden cambiar el estado y el seguimiento (venta y cantidad vendida).";
+
+    IEnumerable<OpcionCat> EstadosDisponibles
+    {
+        get
+        {
+            if (EsNuevo) return estados.Where(e => e.Codigo == EstadoInicial?.Codigo);
+
+            // El asesor solo puede dejarlo como está o llevarlo a un estado final
+            if (EsAsesor)
+                return estados.Where(e => e.Codigo == estadoGuardado || EsFinal(e.Codigo)).OrderBy(e => e.Codigo);
+
+            return estados.OrderBy(e => e.Codigo);
+        }
+    }
+
+    // ---------- Notificación por correo (Facturador y Administrador) ----------
+    bool PuedeEnviarCorreo => !EsNuevo && Sesion.Actual?.Rol is Roles.Facturador or Roles.Administrador;
+
+    string Nom(string clave, int codigo) => Cat(clave).FirstOrDefault(o => o.Codigo == codigo)?.Texto ?? "";
+
+    EnviarCorreoDto ConstruirCorreo()
+    {
+        var co = CultureInfo.GetCultureInfo("es-CO");
+        static FilaCorreoDto F(string etiqueta, string? valor) => new() { Etiqueta = etiqueta, Valor = valor };
+
+        var cliente = clientes.FirstOrDefault(c => c.Codigo == modelo.Cliente)?.Nombre ?? "";
+        var asesor = asesores.FirstOrDefault(a => a.Codigo == modelo.Asesor)?.Texto ?? "";
+        var estado = estados.FirstOrDefault(e => e.Codigo == modelo.Estado)?.Texto ?? "";
+
+        var dto = new EnviarCorreoDto
+        {
+            Asunto = $"Desarrollo #{Codigo} - {cliente} - {modelo.NombreColor}",
+            Titulo = $"Desarrollo #{Codigo}"
+        };
+
+        dto.Secciones.Add(new SeccionCorreoDto
+        {
+            Titulo = "Datos generales",
+            Filas =
+            {
+                F("Número", Codigo.ToString()),
+                F("Fecha", fecha.ToString("dd/MM/yyyy HH:mm")),
+                F("Estado", estado),
+                F("Asesor", asesor),
+                F("Cliente", cliente),
+                F("NIT", modelo.Nit),
+                F("Contacto", modelo.Contacto),
+                F("Celular", modelo.Celular)
+            }
+        });
+
+        dto.Secciones.Add(new SeccionCorreoDto
+        {
+            Titulo = "Desarrollo",
+            Filas =
+            {
+                F("Tipo de desarrollo", Nom("tipodesarrollo", modelo.TipoDesarrollo)),
+                F("Tipo de muestra", Nom("tipomuestra", modelo.TipoMuestra)),
+                F("Información de transporte", modelo.InformacionTransporte),
+                F("Precio objetivo", Moneda(modelo.PrecioObjetivo)),
+                F("Consumo estimado", modelo.ConsumoEstimado.ToString(co))
+            }
+        });
+
+        dto.Secciones.Add(new SeccionCorreoDto
+        {
+            Titulo = "Color y sistema",
+            Filas =
+            {
+                F("Nombre del color", modelo.NombreColor),
+                F("Sistema", Nom("sistema", modelo.Sistema)),
+                F("Acabado", Nom("acabado", modelo.Acabado)),
+                F("Sustrato", Nom("sustrato", modelo.Sustrato)),
+                F("Pretratamiento", Nom("pretratamiento", modelo.Pretratamiento)),
+                F("Método de aplicación", Nom("metodoaplicacion", modelo.MetodoAplicacion)),
+                F("Modo de recuperación", Nom("modorecuperacion", modelo.ModoRecuperacion)),
+                F("Tipo de luz", Nom("tipoluz", modelo.TipoLuz)),
+                F("Tiempo de curado", modelo.TiempoCurado.ToString(co)),
+                F("Temperatura de curado", modelo.TemperaturaCurado.ToString(co))
+            }
+        });
+
+        dto.Secciones.Add(new SeccionCorreoDto
+        {
+            Titulo = "Características",
+            Filas =
+            {
+                F("Brillo", Nom("brillo", modelo.Brillo)),
+                F("Ángulo", Nom("angulo", modelo.Angulo)),
+                F("Espesor (micras)", Nom("espesor", modelo.Espesor)),
+                F("Flexibilidad", Nom("flexibilidad", modelo.Flexibilidad)),
+                F("Resistencia niebla salina (horas)", Nom("resistenciasalina", modelo.ResistenciaSalina)),
+                F("Resistencia UV (horas)", Nom("resistenciauv", modelo.ResistenciaUv)),
+                F("Impacto indirecto (lb/in)", Nom("impactoindirecto", modelo.ImpactoIndirecto)),
+                F("Dureza", Nom("dureza", modelo.Dureza))
+            }
+        });
+
+        var seguimiento = new SeccionCorreoDto
+        {
+            Titulo = "Observaciones y seguimiento",
+            Filas = { F("Observaciones del asesor", modelo.ObservacionesAsesor) }
+        };
+        if (modelo.GeneroVenta is bool genero)
+        {
+            seguimiento.Filas.Add(F("¿Generó venta?", genero ? "Sí" : "No"));
+            seguimiento.Filas.Add(F("Cantidad vendida", modelo.CantidadVendida is decimal v ? v.ToString("0.##", co) : null));
+        }
+        dto.Secciones.Add(seguimiento);
+
+        return dto;
+    }
+
+    string Inv(string campo) => faltan.Contains(campo) ? "invalido" : "";
+
+    RenderFragment Falta(string campo, string texto = "Este dato es obligatorio") => builder =>
+    {
+        if (!faltan.Contains(campo)) return;
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "msg-campo");
+        builder.AddContent(2, texto);
+        builder.CloseElement();
+    };
+
+    // ---------- Carga ----------
+    protected override async Task OnParametersSetAsync()
+    {
+        var clave = Codigo?.ToString() ?? "nuevo";
+        if (clave == rutaCargada) return;
+        rutaCargada = clave;
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        cargando = true;
+        errorCarga = null;
+        errorGuardar = null;
+        faltan.Clear();
+        catalogosFallidos.Clear();
+        modelo = new();
+
+        var urlClientes = EsAsesor && Sesion.Actual?.Asesor is int a ? $"api/clientes?asesor={a}" : "api/clientes";
+        var tClientes = Api.GetAsync<List<ClienteDto>>(urlClientes);
+        var tAsesores = Api.GetAsync<List<OpcionCat>>("api/asesores");
+        var tEstados = Probar("estados", RutasEstados);
+
+        var tCats = Listas.ToDictionary(l => l.Clave, l => Probar(l.Clave, RutasPosibles(l.Singular, l.Plural, l.Guiones)));
+        await Task.WhenAll(tCats.Values.Cast<Task>().Concat(new Task[] { tClientes, tAsesores, tEstados }));
+
+        clientes = tClientes.Result.Datos ?? new();
+        asesores = tAsesores.Result.Datos ?? new();
+        estados = tEstados.Result.Datos ?? new();
+
+        catalogos.Clear();
+        foreach (var (clave, tarea) in tCats)
+        {
+            catalogos[clave] = tarea.Result.Datos ?? new();
+            if (!tarea.Result.Ok) catalogosFallidos.Add(clave);
+        }
+
+        if (!tEstados.Result.Ok)
+        {
+            errorCarga = "No se encontró la ruta de los estados de desarrollo en la API. Revise en Swagger cómo se llama y agréguela en RutasEstados (sección @code de este archivo).";
+            cargando = false;
+            return;
+        }
+
+        if (EsNuevo)
+        {
+            fecha = DateTime.Now;
+            modelo.Estado = EstadoInicial?.Codigo ?? 1;
+            estadoGuardado = modelo.Estado;
+            if (Sesion.Actual?.Asesor is int asesor) modelo.Asesor = asesor;
+            precioTxt = consumoTxt = tiempoTxt = temperaturaTxt = vendidaTxt = "";
+        }
+        else
+        {
+            var r = await Api.GetAsync<DesarrolloDto>($"api/desarrollos/{Codigo}");
+            if (!r.Ok || r.Datos is null)
+            {
+                errorCarga = r.Error ?? "No se encontró el desarrollo.";
+                cargando = false;
+                return;
+            }
+
+            var d = r.Datos;
+            fecha = d.Fecha;
+            estadoGuardado = d.Estado;
+            modelo = d; // DesarrolloDto hereda de DesarrolloEditarDto
+
+            precioTxt = Moneda(d.PrecioObjetivo);
+            consumoTxt = d.ConsumoEstimado.ToString(CultureInfo.InvariantCulture);
+            tiempoTxt = d.TiempoCurado.ToString(CultureInfo.InvariantCulture);
+            temperaturaTxt = d.TemperaturaCurado.ToString(CultureInfo.InvariantCulture);
+            vendidaTxt = d.CantidadVendida?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
+
+            // El cliente puede no estar en la lista filtrada: se agrega para mostrarlo
+            if (clientes.All(c => c.Codigo != d.Cliente))
+                clientes.Add(new ClienteDto { Codigo = d.Cliente, Nombre = d.ClienteNombre });
+        }
+
+        cargando = false;
+    }
+
+    void CambioCliente(int codigo)
+    {
+        modelo.Cliente = codigo;
+        var c = clientes.FirstOrDefault(x => x.Codigo == codigo);
+        if (c is null) return;
+
+        modelo.Nit = c.Nit;
+        modelo.Contacto = c.Contacto;
+        modelo.Celular = c.Celular;
+        if (!EsAsesor && Sesion.Actual?.Asesor is null && c.Asesor > 0) modelo.Asesor = c.Asesor;
+    }
+
+    // ---------- Validación y guardado ----------
+    static bool LeerDecimal(string texto, out decimal valor) =>
+        decimal.TryParse(texto.Trim().Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out valor);
+
+    // Moneda colombiana: punto para miles, coma para decimales  ->  $ 15.000
+    static readonly NumberFormatInfo FormatoPesos = new()
+    {
+        NumberGroupSeparator = ".",
+        NumberDecimalSeparator = ",",
+        NumberGroupSizes = new[] { 3 }
+    };
+
+    static string Moneda(decimal valor) => "$ " + valor.ToString("#,##0.##", FormatoPesos);
+
+    static bool LeerMoneda(string texto, out decimal valor)
+    {
+        valor = 0;
+        var limpio = new string(texto.Where(c => char.IsDigit(c) || c == ',' || c == '.').ToArray());
+        if (limpio.Length == 0) return false;
+        // El punto separa miles y la coma los decimales
+        limpio = limpio.Replace(".", "").Replace(',', '.');
+        return decimal.TryParse(limpio, NumberStyles.Number, CultureInfo.InvariantCulture, out valor);
+    }
+
+    void CambioPrecio(ChangeEventArgs e)
+    {
+        var texto = e.Value?.ToString() ?? string.Empty;
+        // Si es válido se muestra como moneda; si no, se deja lo escrito para que la validación lo marque
+        precioTxt = LeerMoneda(texto, out var v) && v >= 0 ? Moneda(v) : texto;
+    }
+
+    static bool Entero(string texto, out int valor) =>
+        int.TryParse(texto.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out valor);
+
+    bool Validar()
+    {
+        faltan.Clear();
+        static bool Vacio(string? s) => string.IsNullOrWhiteSpace(s);
+
+        if (modelo.Asesor <= 0) faltan.Add("asesor");
+        if (modelo.Cliente <= 0) faltan.Add("cliente");
+        if (Vacio(modelo.Contacto)) faltan.Add("contacto");
+        if (Vacio(modelo.Celular)) faltan.Add("celular");
+        if (modelo.TipoDesarrollo <= 0) faltan.Add("tipodesarrollo");
+        if (modelo.TipoMuestra <= 0) faltan.Add("tipomuestra");
+        if (Vacio(modelo.InformacionTransporte)) faltan.Add("transporte");
+        if (Vacio(modelo.NombreColor)) faltan.Add("nombrecolor");
+
+        if (modelo.Sistema <= 0) faltan.Add("sistema");
+        if (modelo.Acabado <= 0) faltan.Add("acabado");
+        if (modelo.Sustrato <= 0) faltan.Add("sustrato");
+        if (modelo.Pretratamiento <= 0) faltan.Add("pretratamiento");
+        if (modelo.MetodoAplicacion <= 0) faltan.Add("metodoaplicacion");
+        if (modelo.ModoRecuperacion <= 0) faltan.Add("modorecuperacion");
+        if (modelo.TipoLuz <= 0) faltan.Add("tipoluz");
+        if (modelo.Brillo <= 0) faltan.Add("brillo");
+        if (modelo.Angulo <= 0) faltan.Add("angulo");
+        if (modelo.Espesor <= 0) faltan.Add("espesor");
+        if (modelo.Flexibilidad <= 0) faltan.Add("flexibilidad");
+        if (modelo.ResistenciaSalina <= 0) faltan.Add("resistenciasalina");
+        if (modelo.ResistenciaUv <= 0) faltan.Add("resistenciauv");
+        if (modelo.ImpactoIndirecto <= 0) faltan.Add("impactoindirecto");
+        if (modelo.Dureza <= 0) faltan.Add("dureza");
+
+        if (!LeerMoneda(precioTxt, out var precio) || precio < 0) faltan.Add("precio"); else modelo.PrecioObjetivo = precio;
+        if (!Entero(consumoTxt, out var consumo) || consumo < 0) faltan.Add("consumo"); else modelo.ConsumoEstimado = consumo;
+        if (!Entero(tiempoTxt, out var tiempo) || tiempo < 0) faltan.Add("tiempo"); else modelo.TiempoCurado = tiempo;
+        if (!Entero(temperaturaTxt, out var temp) || temp < 0) faltan.Add("temperatura"); else modelo.TemperaturaCurado = temp;
+
+        // Venta y cantidad vendida: obligatorias cuando el estado elegido es Entregado/Aprobado
+        if (!EsNuevo && VentaSeleccionada)
+        {
+            if (modelo.GeneroVenta is null) faltan.Add("generoventa");
+            if (LeerDecimal(vendidaTxt, out var vendida) && vendida >= 0) modelo.CantidadVendida = vendida;
+            else faltan.Add("vendida");
+        }
+
+        // El asesor que cierra o rechaza debe explicar por qué
+        if (ObservacionObligatoria && string.IsNullOrWhiteSpace(modelo.ObservacionesAsesor)) faltan.Add("obsasesor");
+
+        return faltan.Count == 0;
+    }
+
+    async Task Guardar()
+    {
+        if (guardando || BloqueoTotal) return;
+        errorGuardar = null;
+
+        if (!Validar())
+        {
+            errorGuardar = "Complete los datos obligatorios marcados en rojo.";
+            return;
+        }
+
+        modelo.Nit = string.IsNullOrWhiteSpace(modelo.Nit) ? null : modelo.Nit.Trim();
+        modelo.ObservacionesAsesor = string.IsNullOrWhiteSpace(modelo.ObservacionesAsesor) ? null : modelo.ObservacionesAsesor.Trim();
+
+        // Venta y cantidad solo tienen sentido si quedó en Entregado/Aprobado
+        if (!VentaSeleccionada)
+        {
+            modelo.GeneroVenta = null;
+            modelo.CantidadVendida = null;
+        }
+
+        guardando = true;
+        var r = EsNuevo
+            ? await Api.PostAsync<DesarrolloDto>("api/desarrollos", modelo)
+            : await Api.PutAsync<DesarrolloDto>($"api/desarrollos/{Codigo}", modelo);
+        guardando = false;
+
+        if (!r.Ok)
+        {
+            errorGuardar = r.Error ?? "No se pudo guardar el desarrollo.";
+            Avisos.Error(errorGuardar);
+            return;
+        }
+
+        Avisos.Exito(EsNuevo ? "Desarrollo guardado correctamente." : "Desarrollo actualizado correctamente.");
+        Volver();
+    }
+
+    void Volver() => Nav.NavigateTo(EsAsesor || Sesion.Actual?.Asesor == modelo.Asesor ? "mis-desarrollos" : "desarrollos-asesores");
+}

@@ -1,0 +1,98 @@
+﻿@* Lista desplegable de clientes: al escribir se filtra por nombre o NIT *@
+<div class="bc-combo">
+    <input id="@Id" type="text" autocomplete="off" class="@(Invalido ? "invalido" : "")"
+           placeholder="@Placeholder"
+           value="@Mostrado" @oninput="Escribir"
+           @onfocus="Abrir" @onclick="Abrir" @onblur="Cerrar"
+           disabled="@Deshabilitado" />
+    <i class="bi bi-chevron-down bc-flecha"></i>
+
+    @if (abierto && !Deshabilitado)
+    {
+        <div class="bc-lista">
+            @foreach (var c in Filtrados)
+            {
+                @* mousedown (no click): ocurre antes de que el campo pierda el foco y cierre la lista *@
+                <div class="bc-item @(c.Codigo == Value ? "bc-actual" : "")"
+                     @onmousedown="() => Elegir(c)" @onmousedown:preventDefault="true">
+                    <strong>@c.Nombre</strong>
+                    @if (!string.IsNullOrWhiteSpace(c.Nit) || !string.IsNullOrWhiteSpace(c.CiudadNombre))
+                    {
+                        <small>@c.Nit · @c.CiudadNombre</small>
+                    }
+                </div>
+            }
+            @if (Filtrados.Count == 0)
+            {
+                <span class="bc-vacio">@(Clientes.Count == 0 ? "No hay clientes disponibles." : "No hay clientes con ese texto.")</span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "cliente";
+    [Parameter] public List<ClienteDto> Clientes { get; set; } = new();
+    [Parameter] public int Value { get; set; }
+    [Parameter] public EventCallback<int> ValueChanged { get; set; }
+    [Parameter] public bool Invalido { get; set; }
+    [Parameter] public bool Deshabilitado { get; set; }
+
+    bool abierto, editando;
+    string busqueda = "";
+
+    ClienteDto? Seleccionado => Value > 0 ? Clientes.FirstOrDefault(c => c.Codigo == Value) : null;
+
+    // Mientras se escribe se ve lo escrito; si no, el cliente elegido
+    string Mostrado => editando ? busqueda : Seleccionado?.Nombre ?? "";
+
+    string Placeholder =>
+        Seleccionado is { } s && editando ? s.Nombre : "Seleccione o escriba el cliente";
+
+    List<ClienteDto> Filtrados
+    {
+        get
+        {
+            var t = busqueda.Trim();
+            return Clientes
+                .Where(c => !editando || t == ""
+                    || c.Nombre.Contains(t, StringComparison.OrdinalIgnoreCase)
+                    || (c.Nit ?? "").Contains(t, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(c => c.Nombre)
+                .ToList();
+        }
+    }
+
+    void Abrir()
+    {
+        if (Deshabilitado) return;
+        if (!editando)
+        {
+            editando = true;
+            busqueda = "";
+        }
+        abierto = true;
+    }
+
+    void Cerrar()
+    {
+        abierto = false;
+        editando = false;
+        busqueda = "";
+    }
+
+    void Escribir(ChangeEventArgs e)
+    {
+        editando = true;
+        busqueda = e.Value?.ToString() ?? "";
+        abierto = true;
+    }
+
+    async Task Elegir(ClienteDto c)
+    {
+        abierto = false;
+        editando = false;
+        busqueda = "";
+        await ValueChanged.InvokeAsync(c.Codigo);
+    }
+}

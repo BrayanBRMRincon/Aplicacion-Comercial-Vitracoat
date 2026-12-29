@@ -1,0 +1,151 @@
+﻿/* ===== Marco de la aplicación ===== */
+.app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    background: #f8f9fb;
+    font-family: Roboto, "Segoe UI", sans-serif;
+}
+
+/* ----- Barra superior ----- */
+.topbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 50px;
+    padding: 0 12px;
+    background: #fff;
+    border-bottom: 1px solid #ddd;
+    flex-shrink: 0;
+}
+
+.logo {
+    height: 36px;
+}
+
+.marca {
+    font-size: 20px;
+    color: #333;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.acciones {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+}
+
+.usuario {
+    align-self: center;
+    font-size: 13px;
+    color: #555;
+    white-space: nowrap;
+}
+
+.icon-btn {
+    border: 0;
+    background: none;
+    font-size: 20px;
+    color: #222;
+    cursor: pointer;
+}
+
+/* ----- Cuerpo: menú + contenido ----- */
+.cuerpo {
+    flex: 1;
+    display: flex;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+}
+
+.contenido {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+}
+
+.subtitulo {
+    padding: 14px 16px;
+    font-size: 18px;
+    background: #fff;
+    border-bottom: 1px solid #ddd;
+}
+
+/* ----- Menú lateral ----- */
+.side-nav {
+    width: 230px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+    border-right: 1px solid #ddd;
+    overflow-y: auto;
+    transition: margin-left .25s ease, transform .25s ease;
+}
+
+    /* Escritorio: el menú se oculta empujando el contenido */
+    .side-nav.esc-cerrado {
+        margin-left: -230px;
+    }
+
+    .side-nav .tab {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 18px;
+        color: #555;
+        text-decoration: none;
+        font-size: 14px;
+        border-left: 4px solid transparent;
+    }
+
+        .side-nav .tab i {
+            font-size: 18px;
+            width: 22px;
+            text-align: center;
+        }
+
+        .side-nav .tab:hover {
+            background: #f4f4f4;
+        }
+
+        .side-nav .tab.activo {
+            color: #e69500;
+            font-weight: 600;
+            background: #fff7e6;
+            border-left-color: #e69500;
+        }
+
+/* ----- Celular y tablet: el menú se abre encima del contenido ----- */
+@media (max-width: 800px) {
+    .side-nav {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 1000;
+        margin-left: 0 !important;
+        transform: translateX(-100%);
+        box-shadow: 4px 0 12px rgba(0,0,0,.2);
+    }
+
+        .side-nav.mov-abierto {
+            transform: translateX(0);
+        }
+
+    .fondo {
+        position: absolute;
+        inset: 0;
+        z-index: 900;
+        background: rgba(0,0,0,.4);
+    }
+}
+
+@media (max-width: 600px) {
+    .usuario {
+        display: none;
+    }
+}

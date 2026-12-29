@@ -1,0 +1,396 @@
+﻿/* ===== Pedidos: lista y formulario (wwwroot/css/pedidos.css) ===== */
+
+/* ---- Lista ---- */
+.ped-filtros {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 16px;
+    background: #fff;
+    border-bottom: 1px solid #e6e8eb;
+}
+
+.ped-buscar {
+    flex: 1 1 240px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px;
+    border: 1px solid #cfd4da;
+    border-radius: 6px;
+    background: #fff;
+}
+
+    .ped-buscar input {
+        flex: 1;
+        min-width: 0;
+        border: 0;
+        outline: 0;
+        padding: 10px 0;
+        font-size: 1rem;
+        background: transparent;
+    }
+
+.ped-estado-filtro {
+    flex: 0 1 220px;
+    padding: 10px 12px;
+    border: 1px solid #cfd4da;
+    border-radius: 6px;
+    font-size: 1rem;
+    background: #fff;
+}
+
+.ped-lista {
+    background: #fff;
+}
+
+.ped-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #e6e8eb;
+}
+
+    .ped-item:hover {
+        background: #fafafa;
+    }
+
+.ped-izq {
+    min-width: 0;
+}
+
+.ped-cliente {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ped-detalle {
+    font-size: .82rem;
+    color: #666;
+}
+
+.ped-estado {
+    flex: 0 0 auto;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #fff3e0;
+    color: #b25e00;
+    font-size: .78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* ---- Formulario de pedido (mismo estilo del de clientes: sin tarjeta, en columnas) ---- */
+.formulario.ped-form {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 16px;
+}
+
+.ped-rejilla {
+    display: grid;
+    grid-template-columns: 1fr; /* celular: una columna */
+    gap: 14px 16px;
+}
+
+    .ped-rejilla .campo {
+        min-width: 0;
+    }
+
+        .ped-rejilla .campo.ancho {
+            grid-column: 1 / -1;
+        }
+
+@media (min-width: 640px) {
+    .ped-rejilla {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.ped-lineas {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+@media (min-width: 720px) {
+    .ped-lineas {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.ped-form .campo input:disabled,
+.ped-form .campo select:disabled,
+.ped-form .campo textarea:disabled {
+    background: #f3f4f6;
+    color: #777;
+}
+
+.req {
+    color: #e69500;
+}
+
+.ped-cabecera {
+    margin: 0 0 12px;
+    color: #555;
+}
+
+.ped-ayuda {
+    font-size: .82rem;
+    color: #666;
+}
+
+/* Productos del pedido */
+.ped-linea {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid #e0e3e7;
+    border-radius: 6px;
+    background: #fff;
+}
+
+.ped-linea-texto {
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+}
+
+    .ped-linea-texto.fija {
+        cursor: default;
+    }
+
+.ped-linea-color {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ped-linea-detalle {
+    font-size: .82rem;
+    color: #666;
+}
+
+.btn-agregar {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: #f3f3f3;
+    color: #e69500;
+    font-weight: 700;
+    font-size: .95rem;
+    cursor: pointer;
+}
+
+    .btn-agregar:hover {
+        background: #ebebeb;
+    }
+
+    .btn-agregar.invalido {
+        border-color: #d93025;
+    }
+
+.btn-quitar {
+    border: 1px solid #e0b4b0;
+    background: #fff;
+    color: #c62828;
+    border-radius: 6px;
+    padding: 8px 12px;
+    cursor: pointer;
+}
+
+    .btn-quitar:hover {
+        background: #fdecea;
+    }
+
+/* Estado: botones de selección */
+.segmentos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.segmento {
+    flex: 1 1 120px;
+    padding: 12px 10px;
+    border: 1px solid #d5d8dc;
+    border-radius: 4px;
+    background: #f7f7f7;
+    color: #444;
+    font-size: .95rem;
+    cursor: pointer;
+}
+
+    .segmento.activo {
+        background: #e69500;
+        border-color: #e69500;
+        color: #fff;
+        font-weight: 600;
+    }
+
+    .segmento:disabled {
+        cursor: default;
+        opacity: .75;
+    }
+
+/* Ventana para agregar un producto */
+.modal-fondo {
+    position: fixed;
+    inset: 0;
+    z-index: 1500;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 24px 12px;
+    overflow-y: auto;
+    background: rgba(0, 0, 0, .45);
+}
+
+.modal-caja {
+    width: 100%;
+    max-width: 520px;
+    padding: 20px;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 8px 28px rgba(0, 0, 0, .3);
+}
+
+    .modal-caja h3 {
+        margin: 0 0 16px;
+        font-size: 1.1rem;
+    }
+
+    .modal-caja .campo {
+        margin-bottom: 14px;
+    }
+
+.con-prefijo {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+    .con-prefijo input {
+        flex: 1;
+    }
+
+/* Buscador de producto con sugerencias */
+.combo-caja {
+    position: relative;
+}
+
+.combo-lista {
+    position: absolute;
+    top: calc(100% + 2px);
+    left: 0;
+    right: 0;
+    z-index: 20;
+    max-height: 240px;
+    overflow-y: auto;
+    background: #fff;
+    border: 1px solid #cfd4da;
+    border-radius: 6px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+}
+
+.combo-item {
+    padding: 10px 12px;
+    font-size: .92rem;
+    cursor: pointer;
+}
+
+    .combo-item:hover,
+    .combo-item.activo {
+        background: #fff3e0;
+    }
+
+.combo-vacio {
+    padding: 10px 12px;
+    color: #777;
+    font-size: .9rem;
+}
+
+/* Avisos informativos del pedido */
+.ped-info {
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    background: #e8f0fe;
+    color: #174ea6;
+    font-size: .92rem;
+}
+
+/* Contador de caracteres de los campos de observaciones (se usa en todos los formularios) */
+.campo textarea:disabled {
+    background: #f3f4f6;
+    color: #777;
+}
+
+.contador {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 2px;
+    font-size: .78rem;
+    color: #777;
+}
+
+.contador-alerta {
+    color: #e69500;
+}
+
+.contador-lleno {
+    color: #d93025;
+    font-weight: 600;
+}
+
+/* Barra con el asesor elegido en "Pedidos asesores" */
+.ped-asesor-barra {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 16px;
+    border-bottom: 1px solid #e6e8eb;
+    background: #fff;
+}
+
+/* ---- Resumen por estado en la lista de asesores ---- */
+.ped-chips {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+}
+
+.ped-chip {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #fff3e0;
+    color: #b25e00;
+    font-size: .78rem;
+    white-space: nowrap;
+}
+
+.ped-resumen {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px;
+    background: #fff;
+    border-bottom: 1px solid #e6e8eb;
+    font-size: .9rem;
+}
+
+.ped-chip-cero {
+    background: #f1f3f5;
+    color: #8a8f94;
+}

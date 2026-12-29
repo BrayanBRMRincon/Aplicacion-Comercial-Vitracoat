@@ -1,0 +1,86 @@
+﻿.app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    background: #f8f9fb;
+    font-family: Roboto, "Segoe UI", sans-serif;
+}
+
+.topbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 50px;
+    padding: 0 12px;
+    background: #fff;
+    border-bottom: 1px solid #ddd;
+}
+
+.logo {
+    height: 28px;
+}
+
+.titulo {
+    font-size: 18px;
+    color: #333;
+}
+
+.acciones {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+}
+
+.icon-btn {
+    border: 0;
+    background: none;
+    font-size: 20px;
+    color: #222;
+    cursor: pointer;
+}
+
+.contenido {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.bottom-nav {
+    display: flex;
+    height: 54px;
+    background: #fff;
+    border-top: 1px solid #ddd;
+    box-shadow: 0 -2px 4px rgba(0,0,0,.05);
+}
+
+    .bottom-nav ::deep .tab {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        color: #555;
+        text-decoration: none;
+        font-size: 11px;
+        border-bottom: 3px solid transparent;
+    }
+
+        .bottom-nav ::deep .tab i {
+            font-size: 18px;
+        }
+
+        .bottom-nav ::deep .tab.activo {
+            color: #e69500;
+            font-weight: 600;
+            border-bottom-color: #e69500;
+        }
+
+@media (max-width: 700px) {
+    .bottom-nav {
+        overflow-x: auto;
+    }
+
+        .bottom-nav ::deep .tab {
+            min-width: 90px;
+        }
+}

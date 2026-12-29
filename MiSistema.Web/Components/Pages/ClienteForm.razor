@@ -1,0 +1,264 @@
+﻿@page "/clientes/nuevo"
+@page "/clientes/{Codigo:int}"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+@inject AvisoService Avisos
+
+<PageTitle>@(EsNuevo ? "Nuevo cliente" : "Editar cliente")</PageTitle>
+
+@if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (errorCarga is not null)
+{
+    <p class="estado error">
+        @errorCarga
+        <button class="enlace" @onclick="Cancelar">Volver a clientes</button>
+    </p>
+}
+else
+{
+    <EditForm Model="modelo" OnSubmit="Guardar" class="formulario" novalidate>
+        <div class="rejilla">
+            <div class="campo ancho">
+                <label for="nombre">Nombre *</label>
+                <InputText id="nombre" class="@Inv("nombre")" @bind-Value="modelo.Nombre" />
+                @Aviso("nombre")
+            </div>
+
+            <div class="campo">
+                <label for="nit">NIT *</label>
+                <InputText id="nit" class="@Inv("nit")" @bind-Value="modelo.Nit" />
+                @Aviso("nit")
+            </div>
+
+            <div class="campo">
+                <label for="contacto">Contacto *</label>
+                <InputText id="contacto" class="@Inv("contacto")" @bind-Value="modelo.Contacto" />
+                @Aviso("contacto")
+            </div>
+
+            <div class="campo">
+                <label for="celular">Celular *</label>
+                <InputText id="celular" class="@Inv("celular")" @bind-Value="modelo.Celular" />
+                @Aviso("celular")
+            </div>
+
+            <div class="campo">
+                <label for="direccion">Dirección *</label>
+                <InputText id="direccion" class="@Inv("direccion")" @bind-Value="modelo.Direccion" />
+                @Aviso("direccion")
+            </div>
+
+            <div class="campo">
+                <label for="departamento">Departamento *</label>
+                <InputSelect TValue="string" id="departamento" class="@Inv("departamento")"
+                             @bind-Value="departamento" @bind-Value:after="CambioDepartamento">
+                    <option value="">Seleccione…</option>
+                    @foreach (var d in departamentos)
+                    {
+                        <option value="@d.Codigo">@d.Nombre</option>
+                    }
+                </InputSelect>
+                @Aviso("departamento")
+            </div>
+
+            <div class="campo">
+                <label for="ciudad">Ciudad *</label>
+                <InputSelect TValue="string" id="ciudad" class="@Inv("ciudad")"
+                             @bind-Value="modelo.Ciudad" disabled="@(ciudades.Count == 0)">
+                    <option value="">@(departamento == "" ? "Primero elija el departamento" : "Seleccione…")</option>
+                    @foreach (var c in ciudades)
+                    {
+                        <option value="@c.Codigo">@c.Nombre</option>
+                    }
+                </InputSelect>
+                @Aviso("ciudad")
+            </div>
+
+            <div class="campo">
+                <label for="asesor">Asesor *</label>
+                <InputSelect TValue="int" id="asesor" class="@Inv("asesor")"
+                             @bind-Value="modelo.Asesor" disabled="@SoloPropio">
+                    <option value="0">Seleccione…</option>
+                    @foreach (var a in asesores)
+                    {
+                        <option value="@a.Codigo">@a.NombreCompleto</option>
+                    }
+                </InputSelect>
+                @Aviso("asesor")
+            </div>
+
+            <CampoObservacion Id="observacion" Etiqueta="Observaciones" Filas="3" Maximo="250"
+                              @bind-Value="modelo.Observacioncliente" />
+        </div>
+
+        @if (error is not null)
+        {
+            <div class="msg-error">@error</div>
+        }
+
+        <div class="barra-botones">
+            <button type="button" class="btn-secundario" @onclick="Cancelar">Cancelar</button>
+            <button type="submit" class="btn-primario" disabled="@guardando">
+                @(guardando ? "Guardando…" : "Guardar")
+            </button>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter] public int? Codigo { get; set; }
+
+    ClienteCrearDto modelo = new();
+    List<DepartamentoDto> departamentos = new();
+    List<CiudadDto> ciudades = new();
+    List<AsesorDto> asesores = new();
+
+    // Campos obligatorios que quedaron vacíos en el último intento de guardar
+    readonly HashSet<string> faltan = new();
+
+    string departamento = "";
+    bool cargando = true;
+    bool guardando;
+    string? errorCarga;
+    string? error;
+
+    bool EsNuevo => Codigo is null;
+
+    // Un asesor solo puede registrar clientes a su nombre
+    bool SoloPropio => Sesion.Actual is { Rol: Roles.Asesor, Asesor: not null };
+
+    string Inv(string campo) => faltan.Contains(campo) ? "invalido" : "";
+
+    RenderFragment Aviso(string campo) => builder =>
+    {
+        if (!faltan.Contains(campo)) return;
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "msg-campo");
+        builder.AddContent(2, "Este dato es obligatorio");
+        builder.CloseElement();
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var tareaDepartamentos = Api.GetAsync<List<DepartamentoDto>>("api/departamentos?pais=CO");
+        var tareaAsesores = Api.GetAsync<List<AsesorDto>>("api/asesores");
+
+        var rDepartamentos = await tareaDepartamentos;
+        var rAsesores = await tareaAsesores;
+
+        if (!rDepartamentos.Ok) { Fallar(rDepartamentos.Error); return; }
+        if (!rAsesores.Ok) { Fallar(rAsesores.Error); return; }
+
+        departamentos = rDepartamentos.Datos ?? new();
+        asesores = rAsesores.Datos ?? new();
+
+        if (EsNuevo)
+        {
+            if (SoloPropio) modelo.Asesor = Sesion.Actual!.Asesor!.Value;
+        }
+        else
+        {
+            var rCliente = await Api.GetAsync<ClienteDto>($"api/clientes/{Codigo}");
+            if (!rCliente.Ok || rCliente.Datos is null)
+            {
+                Fallar(rCliente.Error ?? "No se encontró el cliente.");
+                return;
+            }
+
+            modelo = rCliente.Datos;
+
+            // Los dos primeros dígitos de la ciudad son el código del departamento
+            if (!string.IsNullOrEmpty(modelo.Ciudad) && modelo.Ciudad.Length >= 2)
+            {
+                departamento = modelo.Ciudad[..2];
+                await CargarCiudades();
+            }
+        }
+
+        cargando = false;
+    }
+
+    void Fallar(string? mensaje)
+    {
+        errorCarga = mensaje ?? "No se pudo cargar el formulario.";
+        cargando = false;
+    }
+
+    async Task CambioDepartamento()
+    {
+        modelo.Ciudad = "";
+        await CargarCiudades();
+    }
+
+    async Task CargarCiudades()
+    {
+        ciudades = new();
+        if (departamento == "") return;
+
+        var resultado = await Api.GetAsync<List<CiudadDto>>($"api/ciudades?departamento={departamento}");
+        if (resultado.Ok) ciudades = resultado.Datos ?? new();
+        else error = resultado.Error;
+    }
+
+    // Todos los datos son obligatorios (las observaciones no)
+    bool Validar()
+    {
+        faltan.Clear();
+
+        static bool Vacio(string? s) => string.IsNullOrWhiteSpace(s);
+
+        if (Vacio(modelo.Nombre)) faltan.Add("nombre");
+        if (Vacio(modelo.Nit)) faltan.Add("nit");
+        if (Vacio(modelo.Contacto)) faltan.Add("contacto");
+        if (Vacio(modelo.Celular)) faltan.Add("celular");
+        if (Vacio(modelo.Direccion)) faltan.Add("direccion");
+        if (Vacio(departamento)) faltan.Add("departamento");
+        if (Vacio(modelo.Ciudad)) faltan.Add("ciudad");
+        if (modelo.Asesor <= 0) faltan.Add("asesor");
+
+        return faltan.Count == 0;
+    }
+
+    async Task Guardar()
+    {
+        error = null;
+
+        if (!Validar())
+        {
+            error = "Complete todos los datos obligatorios marcados con *.";
+            Avisos.Error(error);
+            return;
+        }
+
+        modelo.Nombre = modelo.Nombre!.Trim();
+        modelo.Nit = modelo.Nit!.Trim();
+        modelo.Contacto = modelo.Contacto!.Trim();
+        modelo.Celular = modelo.Celular!.Trim();
+        modelo.Direccion = modelo.Direccion!.Trim();
+        modelo.Observacioncliente = string.IsNullOrWhiteSpace(modelo.Observacioncliente) ? null : modelo.Observacioncliente.Trim();
+
+        guardando = true;
+
+        var resultado = EsNuevo
+            ? await Api.PostAsync<ClienteDto>("api/clientes", modelo)
+            : await Api.PutAsync<ClienteDto>($"api/clientes/{Codigo}", modelo);
+
+        if (resultado.Ok)
+        {
+            Avisos.Exito(EsNuevo ? "Cliente guardado correctamente." : "Cliente actualizado correctamente.");
+            Nav.NavigateTo("clientes");
+            return;
+        }
+
+        error = resultado.Error ?? "No se pudo guardar el cliente.";
+        Avisos.Error(error);
+        guardando = false;
+    }
+
+    void Cancelar() => Nav.NavigateTo("clientes");
+}

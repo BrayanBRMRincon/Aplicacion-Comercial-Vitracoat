@@ -1,0 +1,530 @@
+﻿@page "/asesorias-tecnicas/nuevo"
+@page "/asesorias-tecnicas/{Codigo:int}"
+@attribute [Authorize]
+@using Microsoft.JSInterop
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+@inject AvisoService Avisos
+@inject IJSRuntime JS
+
+<PageTitle>Asesoría Técnica</PageTitle>
+
+@if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (errorCarga is not null)
+{
+    <p class="estado error">@errorCarga</p>
+    <button class="btn-secundario" @onclick="Volver">Volver</button>
+}
+else
+{
+    <EditForm Model="modelo" OnSubmit="Guardar" novalidate class="formulario ped-form">
+
+        @if (!EsNuevo)
+        {
+            <div class="ped-info">Este informe ya está guardado y no se puede modificar.</div>
+        }
+
+        <div class="ped-rejilla">
+
+            <div class="campo">
+                <label for="fecha">Fecha asesoría <span class="at-req">*</span></label>
+                <input id="fecha" type="date" max="@Hoy" class="@Inv("fecha")"
+                       value="@FechaTexto" @onchange="CambioFecha" disabled="@(!EsNuevo)" />
+                @Falta("fecha")
+            </div>
+
+            <div class="campo">
+                <label for="asesor">Asesor <span class="at-req">*</span></label>
+                @if (EsNuevo)
+                {
+                    <select id="asesor" value="@modelo.Asesor" @onchange="CambioAsesor" class="@Inv("asesor")"
+                            disabled="@(AsesorInicial is > 0)">
+                        <option value="0">Seleccione…</option>
+                        @foreach (var a in asesores)
+                        {
+                            <option value="@a.Codigo">@a.Texto</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <input type="text" value="@guardado?.AsesorNombre" disabled />
+                }
+                @Falta("asesor")
+            </div>
+
+            <div class="campo at-cliente">
+                <label for="buscarCliente">Cliente <span class="at-req">*</span></label>
+                @if (!EsNuevo)
+                {
+                    <input type="text" value="@guardado?.ClienteNombre" disabled />
+                }
+                else if (modelo.Cliente > 0)
+                {
+                    <div class="at-elegido">
+                        <span>@modelo.ClienteNombre</span>
+                        <button type="button" class="enlace" @onclick="QuitarCliente">Cambiar</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="at-combo">
+                        <input id="buscarCliente" type="text" autocomplete="off" class="@Inv("cliente")"
+                               placeholder="@(modelo.Asesor <= 0 ? "Primero seleccione el asesor" : cargandoClientes ? "Cargando clientes…" : "Seleccione o escriba el cliente")"
+                               disabled="@(modelo.Asesor <= 0 || cargandoClientes)"
+                               @bind="buscarCliente" @bind:event="oninput"
+                               @onfocus="AbrirLista" @onclick="AbrirLista" @onblur="CerrarLista" />
+                        <i class="bi bi-chevron-down at-flecha"></i>
+
+                        @if (listaAbierta && modelo.Asesor > 0 && !cargandoClientes)
+                        {
+                            <div class="at-resultados">
+                                @foreach (var c in ClientesFiltrados)
+                                {
+                                    @* mousedown (no click): se dispara antes de que el campo pierda el foco y cierre la lista *@
+                                    <div class="at-resultado" @onmousedown="() => ElegirCliente(c)" @onmousedown:preventDefault="true">
+                                        <strong>@c.Nombre</strong>
+                                        <small>@c.Nit · @c.CiudadNombre</small>
+                                    </div>
+                                }
+                                @if (clientes.Count == 0)
+                                {
+                                    <span class="at-nota at-nota-lista">Este asesor no tiene clientes registrados.</span>
+                                }
+                                else if (ClientesFiltrados.Count == 0)
+                                {
+                                    <span class="at-nota at-nota-lista">No hay clientes con ese texto.</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+                @Falta("cliente")
+            </div>
+
+            <div class="campo">
+                <label>Ciudad <span class="at-req">*</span></label>
+                <input type="text" value="@(EsNuevo ? modelo.CiudadNombre : guardado?.CiudadNombre)" disabled />
+            </div>
+
+            <div class="campo">
+                <label for="correo">Correo cliente <span class="at-req">*</span></label>
+                @if (EsNuevo)
+                {
+                    <input id="correo" type="email" maxlength="150" class="@Inv("correo")"
+                           @bind="modelo.CorreoCliente" @bind:event="oninput" />
+                }
+                else
+                {
+                    <input id="correo" type="text" value="@guardado?.CorreoCliente" disabled />
+                }
+                @Falta("correo")
+            </div>
+
+            <div class="campo">
+                <label for="descripcion">Descripción</label>
+                @if (EsNuevo)
+                {
+                    <input id="descripcion" type="text" maxlength="250"
+                           @bind="modelo.Descripcion" @bind:event="oninput" />
+                }
+                else
+                {
+                    <input id="descripcion" type="text" value="@guardado?.Descripcion" disabled />
+                }
+            </div>
+
+        </div>
+
+        <div class="campo">
+            <label>Informe (PDF) @if (EsNuevo) {
+                <span class="at-req">*</span>
+            }
+        </label>
+
+        @if (EsNuevo)
+        {
+            <label class="at-archivo @(faltan.Contains("informe") || errorArchivo is not null ? "invalido" : "")">
+                <i class="bi bi-file-earmark-pdf"></i>
+                <span>@(modelo.Informe is null ? $"Seleccionar PDF (máx. {MaxMb} MB)" : $"{modelo.InformeNombre} · {TamanoTexto}")</span>
+                <InputFile OnChange="ElegirArchivo" accept=".pdf,application/pdf" class="at-input-oculto" />
+            </label>
+            @if (errorArchivo is not null)
+            {
+                <span class="msg-campo">@errorArchivo</span>
+            }
+            @Falta("informe")
+        }
+        else if (guardado?.TieneInforme == true)
+        {
+            <button type="button" class="btn-secundario" @onclick="VerInforme" disabled="@descargando">
+                <i class="bi bi-file-earmark-pdf"></i>
+                @(descargando ? "Descargando…" : $"Ver informe · {guardado.InformeNombre}")
+            </button>
+        }
+        else
+        {
+            <p class="ped-vacio">Este registro no tiene informe adjunto.</p>
+        }
+    </div>
+
+    @if (EsNuevo)
+    {
+        <CampoObservacion Id="comentariosAT" Etiqueta="Comentarios asesor técnico" Filas="3" Maximo="500"
+                          @bind-Value="modelo.Comentarios" />
+    }
+    else
+    {
+        <div class="campo">
+            <label>Comentarios asesor técnico</label>
+            <textarea rows="3" disabled>@guardado?.Comentarios</textarea>
+        </div>
+        <div class="campo">
+            <label>Montado por</label>
+            <input type="text" value="@MontadoPor" disabled />
+        </div>
+
+        @if (MostrarComentarioAsesor)
+        {
+            <CampoObservacion Id="comentariosAsesor" Etiqueta="Comentarios del asesor" Filas="3" Maximo="500"
+                              Deshabilitado="@(!PuedeComentarAsesor)" @bind-Value="comentarioAsesor" />
+        }
+
+        @if (MostrarComentarioGerencia)
+        {
+            <CampoObservacion Id="comentariosGerencia" Etiqueta="Comentarios de gerencia" Filas="3" Maximo="500"
+                              Deshabilitado="@(!PuedeComentarGerencia)" @bind-Value="comentarioGerencia" />
+        }
+
+        @if (PuedeComentarAsesor || PuedeComentarGerencia)
+        {
+            <div class="barra-botones">
+                <button type="button" class="btn-primario" @onclick="GuardarComentario" disabled="@guardandoComentario">
+                    @(guardandoComentario ? "Guardando…" : "Guardar comentario")
+                </button>
+            </div>
+        }
+    }
+
+    @if (!string.IsNullOrEmpty(errorGuardar))
+    {
+        <div class="msg-error">@errorGuardar</div>
+    }
+
+    <div class="barra-botones">
+        @if (EsNuevo)
+        {
+            <button type="submit" class="btn-primario" disabled="@guardando">
+                @(guardando ? "Guardando…" : "Guardar")
+            </button>
+        }
+        <button type="button" class="btn-secundario" @onclick="Volver">@(EsNuevo ? "Cancelar" : "Volver")</button>
+    </div>
+</EditForm>
+}
+
+@code {
+    [Parameter] public int? Codigo { get; set; }
+
+    // Asesor ya elegido en la lista (?asesor=3): queda predefinido y se muestran todos sus clientes
+    [SupplyParameterFromQuery(Name = "asesor")] public int? AsesorInicial { get; set; }
+
+    const int MaxBytes = 10 * 1024 * 1024;
+    const int MaxMb = 10;
+
+    class ItemAsesor
+    {
+        public int Codigo { get; set; }
+        public string? Nombres { get; set; }
+        public string? Apellidos { get; set; }
+        public string Texto => $"{Nombres} {Apellidos}".Trim();
+    }
+
+    AsesoriaTecnicaCrearDto modelo = new();
+    AsesoriaTecnicaDto? guardado;
+    List<ItemAsesor> asesores = new();
+    List<ClienteDto> clientes = new();
+
+    string buscarCliente = "";
+    string? comentarioAsesor, comentarioGerencia;
+    bool guardandoComentario;
+    string? errorCarga, errorGuardar, errorArchivo, rutaCargada;
+    bool cargando = true, guardando, cargandoClientes, descargando;
+    HashSet<string> faltan = new();
+
+    bool EsNuevo => Codigo is null;
+    string Hoy => DateTime.Today.ToString("yyyy-MM-dd");
+    string FechaTexto => (EsNuevo ? modelo.Fecha : guardado?.Fecha ?? DateTime.Today).ToString("yyyy-MM-dd");
+    // El asesor comercial y gerencia comentan sobre el informe ya guardado
+    bool PuedeComentarAsesor => !EsNuevo && Sesion.Actual?.Rol == Roles.Asesor;
+    bool PuedeComentarGerencia => !EsNuevo && Sesion.Actual?.Rol is Roles.Gerencia or Roles.Administrador;
+    bool MostrarComentarioAsesor => !string.IsNullOrWhiteSpace(comentarioAsesor) || PuedeComentarAsesor;
+    bool MostrarComentarioGerencia => !string.IsNullOrWhiteSpace(comentarioGerencia) || PuedeComentarGerencia;
+
+    string MontadoPor => guardado is null ? "" : $"{guardado.UsuarioNombre} · {guardado.Creado:dd/MM/yyyy HH:mm}";
+    string TamanoTexto => $"{(modelo.Informe?.Length ?? 0) / 1024.0 / 1024.0:0.##} MB";
+
+    List<ClienteDto> ClientesFiltrados
+    {
+        get
+        {
+            var t = buscarCliente.Trim();
+            return clientes
+                .Where(c => t == ""
+                    || c.Nombre.Contains(t, StringComparison.OrdinalIgnoreCase)
+                    || (c.Nit ?? "").Contains(t, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(c => c.Nombre)
+                .ToList();
+        }
+    }
+
+    string Inv(string campo) => faltan.Contains(campo) ? "invalido" : "";
+
+    RenderFragment Falta(string campo) => builder =>
+    {
+        if (!faltan.Contains(campo)) return;
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "msg-campo");
+        builder.AddContent(2,
+            campo == "correo" ? "Escriba un correo válido"
+            : campo == "informe" ? "Adjunte el informe en PDF"
+            : campo == "fecha" ? "La fecha no puede ser futura"
+            : "Este dato es obligatorio");
+        builder.CloseElement();
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var clave = Codigo?.ToString() ?? $"nuevo-{AsesorInicial}";
+        if (clave == rutaCargada) return;
+        rutaCargada = clave;
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        cargando = true;
+        errorCarga = errorGuardar = errorArchivo = null;
+        faltan.Clear();
+        modelo = new();
+        guardado = null;
+        clientes = new();
+        buscarCliente = "";
+
+        if (EsNuevo)
+        {
+            var r = await Api.GetAsync<List<ItemAsesor>>("api/asesores");
+            if (!r.Ok)
+            {
+                errorCarga = r.Error ?? "No se pudieron cargar los asesores.";
+                cargando = false;
+                return;
+            }
+            asesores = r.Datos ?? new();
+
+            if (AsesorInicial is > 0 && asesores.Any(a => a.Codigo == AsesorInicial))
+            {
+                modelo.Asesor = AsesorInicial.Value;
+                await CargarClientes();
+            }
+        }
+        else
+        {
+            var r = await Api.GetAsync<AsesoriaTecnicaDto>($"api/asesorias-tecnicas/{Codigo}");
+            if (!r.Ok || r.Datos is null)
+            {
+                errorCarga = r.Error ?? "No se encontró el informe.";
+                cargando = false;
+                return;
+            }
+            guardado = r.Datos;
+            comentarioAsesor = guardado.ComentariosAsesor;
+            comentarioGerencia = guardado.ComentariosGerencia;
+        }
+
+        cargando = false;
+    }
+
+    void CambioFecha(ChangeEventArgs e)
+    {
+        if (DateTime.TryParse(e.Value?.ToString(), out var f)) modelo.Fecha = f;
+        faltan.Remove("fecha");
+    }
+
+    async Task CambioAsesor(ChangeEventArgs e)
+    {
+        modelo.Asesor = int.TryParse(e.Value?.ToString(), out var v) ? v : 0;
+        faltan.Remove("asesor");
+        QuitarCliente();
+        await CargarClientes();
+    }
+
+    async Task CargarClientes()
+    {
+        clientes = new();
+        if (modelo.Asesor <= 0) return;
+
+        cargandoClientes = true;
+        var r = await Api.GetAsync<List<ClienteDto>>($"api/clientes?asesor={modelo.Asesor}");
+        clientes = r.Datos ?? new();
+        cargandoClientes = false;
+        if (!r.Ok) Avisos.Error(r.Error ?? "No se pudieron cargar los clientes del asesor.");
+    }
+
+    // El correo del cliente se toma de su ficha si la tiene
+    static string? CorreoDe(ClienteDto c) => c.GetType().GetProperty("Correo")?.GetValue(c) as string;
+
+    bool listaAbierta;
+
+    void AbrirLista() => listaAbierta = true;
+
+    void CerrarLista() => listaAbierta = false;
+
+    void ElegirCliente(ClienteDto c)
+    {
+        listaAbierta = false;
+        modelo.Cliente = c.Codigo;
+        modelo.ClienteNombre = c.Nombre;
+        modelo.Ciudad = c.Ciudad;
+        modelo.CiudadNombre = c.CiudadNombre ?? "";
+
+        var correo = CorreoDe(c);
+        if (!string.IsNullOrWhiteSpace(correo)) modelo.CorreoCliente = correo.Trim();
+
+        buscarCliente = "";
+        faltan.Remove("cliente");
+    }
+
+    void QuitarCliente()
+    {
+        modelo.Cliente = 0;
+        modelo.ClienteNombre = "";
+        modelo.Ciudad = "";
+        modelo.CiudadNombre = "";
+        buscarCliente = "";
+        listaAbierta = false;
+    }
+
+    async Task ElegirArchivo(InputFileChangeEventArgs e)
+    {
+        errorArchivo = null;
+        faltan.Remove("informe");
+        var archivo = e.File;
+
+        if (!archivo.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            errorArchivo = "Solo se permiten archivos PDF.";
+            return;
+        }
+        if (archivo.Size > MaxBytes)
+        {
+            errorArchivo = $"El archivo supera {MaxMb} MB.";
+            return;
+        }
+
+        try
+        {
+            using var flujo = archivo.OpenReadStream(MaxBytes);
+            using var memoria = new MemoryStream();
+            await flujo.CopyToAsync(memoria);
+            modelo.Informe = memoria.ToArray();
+            modelo.InformeNombre = archivo.Name;
+        }
+        catch (IOException)
+        {
+            errorArchivo = "No se pudo leer el archivo. Intente de nuevo.";
+        }
+    }
+
+    bool Validar()
+    {
+        faltan.Clear();
+        if (modelo.Fecha.Date > DateTime.Today) faltan.Add("fecha");
+        if (modelo.Asesor <= 0) faltan.Add("asesor");
+        if (modelo.Cliente <= 0) faltan.Add("cliente");
+
+        var correo = modelo.CorreoCliente?.Trim() ?? "";
+        if (correo.Length == 0 || !correo.Contains('@') || !System.Net.Mail.MailAddress.TryCreate(correo, out _))
+            faltan.Add("correo");
+
+        if (modelo.Informe is null || modelo.Informe.Length == 0) faltan.Add("informe");
+        return faltan.Count == 0;
+    }
+
+    async Task Guardar()
+    {
+        if (guardando || !EsNuevo) return;
+        errorGuardar = null;
+
+        if (!Validar())
+        {
+            errorGuardar = "Revise los datos marcados en rojo.";
+            return;
+        }
+
+        modelo.CorreoCliente = modelo.CorreoCliente.Trim();
+
+        guardando = true;
+        var r = await Api.PostAsync<AsesoriaTecnicaDto>("api/asesorias-tecnicas", modelo);
+        guardando = false;
+
+        if (!r.Ok)
+        {
+            errorGuardar = r.Error ?? "No se pudo guardar el informe.";
+            Avisos.Error(errorGuardar);
+            return;
+        }
+
+        Avisos.Exito("Informe guardado correctamente.");
+        Volver();
+    }
+
+    async Task GuardarComentario()
+    {
+        if (guardandoComentario || EsNuevo) return;
+
+        guardandoComentario = true;
+        var texto = PuedeComentarAsesor ? comentarioAsesor : comentarioGerencia;
+        var r = await Api.PutAsync<ComentarioAsesoriaDto>(
+            $"api/asesorias-tecnicas/{Codigo}/comentario", new ComentarioAsesoriaDto { Comentario = texto });
+        guardandoComentario = false;
+
+        if (!r.Ok)
+        {
+            Avisos.Error(r.Error ?? "No se pudo guardar el comentario.");
+            return;
+        }
+
+        Avisos.Exito("Comentario guardado correctamente.");
+    }
+
+    async Task VerInforme()
+    {
+        if (descargando) return;
+        descargando = true;
+        var r = await Api.GetAsync<ArchivoDescargaDto>($"api/asesorias-tecnicas/{Codigo}/informe");
+        descargando = false;
+
+        if (!r.Ok || r.Datos is null)
+        {
+            Avisos.Error(r.Error ?? "No se pudo obtener el informe.");
+            return;
+        }
+
+        await using var modulo = await JS.InvokeAsync<IJSObjectReference>(
+            "import", "./js/AsesoriaTecnicaForm.js");
+        await modulo.InvokeVoidAsync("descargar", r.Datos.Nombre, r.Datos.Contenido);
+    }
+
+    // Regresa a la lista del asesor (los asesores comerciales no tienen lista de asesores)
+    void Volver()
+    {
+        var asesor = EsNuevo ? modelo.Asesor : guardado?.Asesor ?? 0;
+        var comercial = Sesion.Actual?.Rol == Roles.Asesor;
+        Nav.NavigateTo(!comercial && asesor > 0 ? $"asesorias-tecnicas?asesor={asesor}" : "asesorias-tecnicas");
+    }
+}

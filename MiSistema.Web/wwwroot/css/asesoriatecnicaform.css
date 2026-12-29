@@ -1,0 +1,109 @@
+﻿/* wwwroot/css/AsesoriaTecnicaForm.css - estilos de la pantalla de asesoría técnica */
+.at-req {
+    color: #e8730c;
+}
+
+.at-nota {
+    display: block;
+    margin-top: .4rem;
+    font-size: .85rem;
+    opacity: .7;
+}
+
+.at-elegido {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .6rem .75rem;
+    border: 1px solid rgba(128, 128, 128, .4);
+    border-radius: 6px;
+}
+
+.at-combo {
+    position: relative;
+}
+
+    .at-combo input {
+        padding-right: 2.2rem;
+    }
+
+.at-flecha {
+    position: absolute;
+    right: .8rem;
+    top: 50%;
+    transform: translateY(-50%);
+    pointer-events: none;
+    opacity: .6;
+}
+
+/* Lista desplegable que flota debajo del campo */
+.at-resultados {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    z-index: 30;
+    background: #fff;
+    color: #212529;
+    border: 1px solid rgba(128, 128, 128, .5);
+    border-radius: 6px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .18);
+    max-height: 260px;
+    overflow-y: auto;
+}
+
+html[data-tema="oscuro"] .at-resultados {
+    background: #2b2d31;
+    color: #e8e8e8;
+}
+
+.at-nota-lista {
+    padding: .6rem .75rem;
+    margin: 0;
+}
+
+.at-resultado {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    padding: .55rem .75rem;
+    border-bottom: 1px solid rgba(128, 128, 128, .2);
+    cursor: pointer;
+}
+
+    .at-resultado:last-child {
+        border-bottom: 0;
+    }
+
+    .at-resultado:hover {
+        background: rgba(128, 128, 128, .12);
+    }
+
+    .at-resultado small {
+        opacity: .7;
+    }
+
+.at-archivo {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .8rem 1rem;
+    border: 1px dashed rgba(128, 128, 128, .6);
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+    .at-archivo.invalido {
+        border-color: #d93025;
+    }
+
+    .at-archivo i {
+        font-size: 1.4rem;
+        color: #c0392b;
+    }
+
+    .at-archivo input[type="file"] {
+        display: none;
+    }

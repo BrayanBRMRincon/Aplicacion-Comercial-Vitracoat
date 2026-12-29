@@ -1,0 +1,107 @@
+﻿@using System.Linq.Expressions
+
+<div class="combo-caja">
+    <input type="text" class="@(Invalido ? "invalido" : "")" autocomplete="off"
+           placeholder="Escriba el código o el nombre…"
+           value="@busqueda"
+           @oninput="Cambio"
+           @onfocus="Abrir"
+           @onblur="Cerrar"
+           @onkeydown="Tecla" />
+
+    @if (abierta)
+    {
+        <div class="combo-lista">
+            @if (Coincidencias.Count == 0)
+            {
+                <div class="combo-vacio">Sin resultados</div>
+            }
+            @foreach (var c in Coincidencias)
+            {
+                <div class="combo-item @(c.Codigo == Value ? "activo" : "")"
+                     @onmousedown="() => Elegir(c)"
+                     @onmousedown:preventDefault="true">
+                    @Etiqueta(c)
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public List<ColorDto> Colores { get; set; } = new();
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<string>>? ValueExpression { get; set; }
+    [Parameter] public bool Invalido { get; set; }
+
+    string busqueda = "";
+    bool abierta;
+    string? valorSincronizado;
+
+    static string Etiqueta(ColorDto c) => $"{c.Codigo.Trim()} - {c.Descripcion}";
+
+    // Si el padre cambia el color (por ejemplo, al editar una línea), se actualiza el texto mostrado
+    protected override void OnParametersSet()
+    {
+        if (Value == valorSincronizado) return;
+
+        valorSincronizado = Value;
+        busqueda = Colores.FirstOrDefault(c => c.Codigo == Value) is { } color ? Etiqueta(color) : "";
+    }
+
+    // Cada palabra escrita debe estar en el código o en el nombre (sin importar mayúsculas)
+    List<ColorDto> Coincidencias
+    {
+        get
+        {
+            var palabras = busqueda.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return Colores
+                .Where(c =>
+                {
+                    var texto = Etiqueta(c);
+                    return palabras.All(p => texto.Contains(p, StringComparison.OrdinalIgnoreCase));
+                })
+                .Take(30)
+                .ToList();
+        }
+    }
+
+    async Task Cambio(ChangeEventArgs e)
+    {
+        busqueda = e.Value?.ToString() ?? "";
+        abierta = true;
+
+        // Si lo escrito coincide exactamente con un color, queda elegido
+        var escrito = busqueda.Trim();
+        var exacto = Colores.FirstOrDefault(c =>
+            string.Equals(Etiqueta(c), escrito, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(c.Codigo.Trim(), escrito, StringComparison.OrdinalIgnoreCase));
+
+        await Publicar(exacto?.Codigo ?? "");
+    }
+
+    async Task Elegir(ColorDto color)
+    {
+        busqueda = Etiqueta(color);
+        abierta = false;
+        await Publicar(color.Codigo);
+    }
+
+    async Task Publicar(string codigo)
+    {
+        valorSincronizado = codigo;
+        Value = codigo;
+        await ValueChanged.InvokeAsync(codigo);
+    }
+
+    void Abrir() => abierta = true;
+
+    void Cerrar() => abierta = false;
+
+    async Task Tecla(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") abierta = false;
+        else if (e.Key == "Enter" && Value == "" && Coincidencias.FirstOrDefault() is { } primero) await Elegir(primero);
+    }
+}

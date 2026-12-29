@@ -1,0 +1,80 @@
+﻿@page "/login"
+@layout LoginLayout
+@attribute [AllowAnonymous]
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+
+<PageTitle>Iniciar sesión</PageTitle>
+
+<div class="login-caja">
+    <img src="img/logovitracoat.png" class="login-logo" alt="Vitracoat" />
+    <h1>Vitracoat Colombia</h1>
+
+    <EditForm Model="modelo" OnValidSubmit="Entrar">
+        <DataAnnotationsValidator />
+
+        <div class="campo">
+            <label for="correo">Correo</label>
+            <InputText id="correo" @bind-Value="modelo.Correo" autocomplete="username" />
+            <ValidationMessage For="() => modelo.Correo" />
+        </div>
+
+        <div class="campo">
+            <label for="clave">Clave</label>
+            <InputText id="clave" type="password" @bind-Value="modelo.Clave" autocomplete="current-password" />
+            <ValidationMessage For="() => modelo.Clave" />
+        </div>
+
+        @if (error is not null)
+        {
+            <div class="msg-error">@error</div>
+        }
+
+        <button type="submit" class="btn-entrar" disabled="@entrando">
+            @(entrando ? "Ingresando…" : "Ingresar")
+        </button>
+    </EditForm>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "volver")] public string? Volver { get; set; }
+    [CascadingParameter] private Task<AuthenticationState>? Estado { get; set; }
+
+    readonly LoginDto modelo = new();
+    bool entrando;
+    string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Si ya hay sesión abierta, no tiene sentido ver el login
+        if (Estado is not null && (await Estado).User.Identity?.IsAuthenticated == true)
+            Nav.NavigateTo(Destino(), replace: true);
+    }
+
+    async Task Entrar()
+    {
+        entrando = true;
+        error = null;
+
+        var resultado = await Api.PostAsync<SesionDto>("api/auth/login", modelo);
+        if (resultado.Ok && resultado.Datos is not null)
+        {
+            await Sesion.IniciarAsync(resultado.Datos);
+            Nav.NavigateTo(Destino(), replace: true);
+            return;
+        }
+
+        error = resultado.Error;
+        entrando = false;
+    }
+
+    // Solo se acepta una ruta interna de la app, nunca una dirección externa
+    string Destino()
+    {
+        var v = Volver?.Trim();
+        if (string.IsNullOrEmpty(v) || v.Contains("://") || v.StartsWith("//") || v.StartsWith("login"))
+            return "clientes";
+        return v;
+    }
+}

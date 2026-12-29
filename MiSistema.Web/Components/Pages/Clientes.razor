@@ -1,0 +1,200 @@
+﻿@page "/"
+@page "/clientes"
+@page "/clientes-asesores"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+
+<PageTitle>Clientes</PageTitle>
+
+@if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (error is not null)
+{
+    <p class="estado error">
+        @error
+        <button class="enlace" @onclick="Recargar">Reintentar</button>
+    </p>
+}
+else if (ElegirAsesor)
+{
+    <div class="ped-filtros">
+        <div class="ped-buscar">
+            <i class="bi bi-search"></i>
+            <input type="search" placeholder="Buscar asesor" @bind="buscarAsesor" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (AsesoresFiltrados.Count == 0)
+    {
+        <p class="estado">No hay asesores para mostrar.</p>
+    }
+    else
+    {
+        <div class="ped-lista">
+            @foreach (var a in AsesoresFiltrados)
+            {
+                var total = Total(a);
+                <div class="ped-item clicable" @onclick="() => ElegirUno(a)">
+                    <div class="ped-izq">
+                        <div class="ped-cliente">@a.Texto</div>
+                        <div class="ped-detalle">@total @(total == 1 ? "cliente" : "clientes")</div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+else
+{
+    @if (asesorSel is not null)
+    {
+        <div class="ped-asesor-barra">
+            <button type="button" class="enlace" @onclick="VolverAsesores"><i class="bi bi-arrow-left"></i> Asesores</button>
+            <strong>@asesorSel.Texto</strong>
+        </div>
+    }
+
+    <div class="ped-filtros">
+        <div class="ped-buscar">
+            <i class="bi bi-search"></i>
+            <input type="search" placeholder="Buscar por nombre, NIT, ciudad o celular"
+                   @bind="buscar" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (Filtrados.Count == 0)
+    {
+        <p class="estado">No hay clientes para mostrar.</p>
+    }
+    else
+    {
+        <div class="ped-lista">
+            @foreach (var c in Filtrados)
+            {
+                <div class="ped-item clicable" @onclick="() => Abrir(c.Codigo)">
+                    <div class="ped-izq">
+                        <div class="ped-cliente">@c.Nombre</div>
+                        <div class="ped-detalle">@c.CiudadNombre · NIT @c.Nit</div>
+                    </div>
+                    <span class="ped-detalle">@c.Celular</span>
+                </div>
+            }
+        </div>
+    }
+
+    <button class="fab" title="Nuevo cliente" @onclick="Nuevo"><i class="bi bi-plus-lg"></i></button>
+}
+
+@code {
+    class AsesorItem
+    {
+        public int Codigo { get; set; }
+        public string? Nombres { get; set; }
+        public string? Apellidos { get; set; }
+        public string Texto => $"{Nombres} {Apellidos}".Trim();
+    }
+
+    List<ClienteDto> clientes = new();
+    List<AsesorItem> asesores = new();
+    AsesorItem? asesorSel;
+    string buscar = "";
+    string buscarAsesor = "";
+    bool cargando = true;
+    string? error;
+    string? rutaCargada;
+
+    string RutaActual() => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+
+    // "Clientes asesores": primero se elige el asesor y luego se ven sus clientes
+    bool PorAsesores => RutaActual().StartsWith("clientes-asesores", StringComparison.OrdinalIgnoreCase);
+    bool ElegirAsesor => PorAsesores && asesorSel is null;
+
+    int Total(AsesorItem a) => clientes.Count(c => c.Asesor == a.Codigo);
+
+    List<AsesorItem> AsesoresFiltrados
+    {
+        get
+        {
+            var texto = buscarAsesor.Trim();
+            return asesores
+                .Where(a => texto == "" || a.Texto.Contains(texto, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(a => a.Texto)
+                .ToList();
+        }
+    }
+
+    List<ClienteDto> Filtrados
+    {
+        get
+        {
+            var texto = buscar.Trim();
+            return clientes
+                .Where(c => texto == ""
+                    || (c.Nombre ?? "").Contains(texto, StringComparison.OrdinalIgnoreCase)
+                    || (c.Nit ?? "").Contains(texto, StringComparison.OrdinalIgnoreCase)
+                    || (c.CiudadNombre ?? "").Contains(texto, StringComparison.OrdinalIgnoreCase)
+                    || (c.Celular ?? "").Contains(texto, StringComparison.OrdinalIgnoreCase))
+                .OrderBy(c => c.Nombre)
+                .ToList();
+        }
+    }
+
+    // Se vuelve a cargar al cambiar entre "Clientes" y "Clientes asesores"
+    protected override async Task OnParametersSetAsync()
+    {
+        var ruta = RutaActual();
+        if (ruta == rutaCargada) return;
+        rutaCargada = ruta;
+        asesorSel = null;
+        buscarAsesor = "";
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+        buscar = "";
+
+        // "Clientes": solo los del asesor de quien inició sesión (si tiene uno).
+        // "Clientes asesores": todos para contarlos, o los del asesor elegido.
+        var url = "api/clientes";
+        if (!PorAsesores && Sesion.Actual?.Asesor is int propio) url += $"?asesor={propio}";
+        else if (asesorSel is not null) url += $"?asesor={asesorSel.Codigo}";
+
+        var r = await Api.GetAsync<List<ClienteDto>>(url);
+        if (r.Ok) clientes = r.Datos ?? new();
+        else error = r.Error ?? "No se pudieron cargar los clientes.";
+
+        if (error is null && ElegirAsesor)
+        {
+            var ra = await Api.GetAsync<List<AsesorItem>>("api/asesores");
+            if (ra.Ok) asesores = ra.Datos ?? new();
+            else error = ra.Error ?? "No se pudieron cargar los asesores.";
+        }
+
+        cargando = false;
+    }
+
+    Task Recargar() => Cargar();
+
+    async Task ElegirUno(AsesorItem a)
+    {
+        asesorSel = a;
+        await Cargar();
+    }
+
+    async Task VolverAsesores()
+    {
+        asesorSel = null;
+        await Cargar();
+    }
+
+    void Abrir(int codigo) => Nav.NavigateTo($"clientes/{codigo}");
+
+    void Nuevo() => Nav.NavigateTo("clientes/nuevo");
+}

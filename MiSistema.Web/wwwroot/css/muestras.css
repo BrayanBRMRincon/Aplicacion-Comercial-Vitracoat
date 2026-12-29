@@ -1,0 +1,33 @@
+﻿/* Muestras: complementos sobre pedidos.css */
+.chip {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: 10px;
+    background: #e8eefc;
+    color: #2d4a9a;
+    font-size: 12px;
+}
+
+.mu-checks {
+    display: flex;
+    gap: 24px;
+    margin: 8px 0 12px;
+}
+
+.mu-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+    .mu-check input {
+        width: 18px;
+        height: 18px;
+    }
+
+.mu-msg-tipo {
+    display: block;
+    margin: -4px 0 12px;
+}

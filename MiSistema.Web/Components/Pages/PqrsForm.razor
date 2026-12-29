@@ -1,0 +1,677 @@
+﻿@page "/pqrs/nuevo"
+@page "/pqrs/{Codigo:int}"
+@attribute [Authorize]
+@using Microsoft.JSInterop
+@using MiSistema.Web.Components.Shared
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+@inject AvisoService Avisos
+@inject IJSRuntime JS
+
+<PageTitle>PQRS</PageTitle>
+
+@if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (errorCarga is not null)
+{
+    <p class="estado error">@errorCarga</p>
+    <button class="btn-secundario" @onclick="Volver">Volver</button>
+}
+else
+{
+    <EditForm Model="modelo" OnSubmit="Guardar" novalidate class="formulario ped-form">
+
+        @if (!EsNuevo)
+        {
+            <div class="ped-info">Esta PQRS ya está registrada y no se puede modificar. El área encargada la responde y la cierra.</div>
+        }
+
+        <div class="ped-rejilla">
+
+            <div class="campo">
+                <label>Fecha</label>
+                <input type="text" value="@((EsNuevo ? DateTime.Today : guardado!.Fecha).ToString("dd/MM/yyyy"))" disabled />
+            </div>
+
+            <div class="campo">
+                <label for="asesor">Asesor comercial <span class="at-req">*</span></label>
+                @if (!EsNuevo)
+                {
+                    <input type="text" value="@guardado!.AsesorNombre" disabled />
+                }
+                else if (EsAsesorComercial)
+                {
+                    <input type="text" value="@Sesion.Actual?.Nombre" disabled />
+                }
+                else
+                {
+                    <select id="asesor" value="@modelo.Asesor" @onchange="CambioAsesor" class="@Inv("asesor")">
+                        <option value="0">Seleccione…</option>
+                        @foreach (var a in asesores)
+                        {
+                            <option value="@a.Codigo">@a.Texto</option>
+                        }
+                    </select>
+                }
+                @Falta("asesor")
+            </div>
+
+            <div class="campo">
+                <label for="cliente">Nombre cliente <span class="at-req">*</span></label>
+                @if (!EsNuevo)
+                {
+                    <input type="text" value="@guardado!.ClienteNombre" disabled />
+                }
+                else
+                {
+                    <BuscarCliente Id="cliente" Clientes="clientes" Value="modelo.Cliente"
+                                   ValueChanged="@((int v) => ElegirCliente(v))"
+                                   Invalido="@faltan.Contains("cliente")"
+                                   Deshabilitado="@(modelo.Asesor <= 0 || cargandoClientes)" />
+                }
+                @Falta("cliente")
+            </div>
+
+            <div class="campo">
+                <label>NIT <span class="at-req">*</span></label>
+                <input type="text" value="@(EsNuevo ? clienteSel?.Nit : guardado!.Nit)" disabled />
+            </div>
+
+            <div class="campo">
+                <label>Ciudad <span class="at-req">*</span></label>
+                <input type="text" value="@(EsNuevo ? clienteSel?.CiudadNombre : guardado!.CiudadNombre)" disabled />
+            </div>
+
+            <div class="campo">
+                <label for="contacto">Persona de contacto <span class="at-req">*</span></label>
+                @if (EsNuevo)
+                {
+                    <input id="contacto" type="text" maxlength="100" class="@Inv("contacto")"
+                           @bind="modelo.Contacto" @bind:event="oninput" />
+                }
+                else
+                {
+                    <input id="contacto" type="text" value="@guardado!.Contacto" disabled />
+                }
+                @Falta("contacto")
+            </div>
+
+            <div class="campo">
+                <label for="cargo">Cargo <span class="at-req">*</span></label>
+                @if (EsNuevo)
+                {
+                    <input id="cargo" type="text" maxlength="100" class="@Inv("cargo")"
+                           @bind="modelo.Cargo" @bind:event="oninput" />
+                }
+                else
+                {
+                    <input id="cargo" type="text" value="@guardado!.Cargo" disabled />
+                }
+                @Falta("cargo")
+            </div>
+
+            <div class="campo">
+                <label for="telefono">Teléfono - Celular <span class="at-req">*</span></label>
+                @if (EsNuevo)
+                {
+                    <input id="telefono" type="tel" maxlength="30" class="@Inv("telefono")"
+                           @bind="modelo.Telefono" @bind:event="oninput" />
+                }
+                else
+                {
+                    <input id="telefono" type="text" value="@guardado!.Telefono" disabled />
+                }
+                @Falta("telefono")
+            </div>
+
+            <div class="campo">
+                <label for="motivo">Motivo (área encargada) <span class="at-req">*</span></label>
+                @if (EsNuevo)
+                {
+                    <select id="motivo" value="@modelo.Motivo" @onchange="CambioMotivo" class="@Inv("motivo")">
+                        <option value="0">Seleccione…</option>
+                        @foreach (var m in opciones.Motivos)
+                        {
+                            <option value="@m.Codigo">@m.Nombre</option>
+                        }
+                    </select>
+                }
+                else
+                {
+                    <input id="motivo" type="text" value="@guardado!.MotivoNombre" disabled />
+                }
+                @Falta("motivo")
+            </div>
+
+            <div class="campo">
+                <label for="tipo">Tipo solicitud <span class="at-req">*</span></label>
+                @if (EsNuevo)
+                {
+                    <select id="tipo" value="@modelo.TipoSolicitud" @onchange="CambioTipo" class="@Inv("tipo")">
+                        <option value="0">Seleccione…</option>
+                        @foreach (var t in opciones.Tipos)
+                        {
+                            <option value="@t.Codigo">@t.Nombre</option>
+                        }
+                    </select>
+                    @if (TipoSel?.Descripcion is { Length: > 0 } d)
+                    {
+                        <span class="pq-ayuda">@d</span>
+                    }
+                }
+                else
+                {
+                    <input id="tipo" type="text" value="@guardado!.TipoNombre" disabled />
+                }
+                @Falta("tipo")
+            </div>
+
+        </div>
+
+        @if (PideCalidad)
+        {
+            <div class="ped-rejilla">
+                <div class="campo">
+                    <label for="referencia">Referencia <span class="at-req">*</span></label>
+                    @if (EsNuevo)
+                    {
+                        <BuscarReferencia Id="referencia" Colores="colores" Value="modelo.CodigoProducto" Texto="@modelo.Referencia"
+                                          Elegido="ElegirReferencia" Invalido="@faltan.Contains("referencia")" />
+                    }
+                    else
+                    {
+                        <input id="referencia" type="text" value="@guardado!.Referencia" disabled />
+                    }
+                    @Falta("referencia")
+                </div>
+
+                <div class="campo">
+                    <label for="codigoProducto">Código <span class="at-req">*</span></label>
+                    @if (EsNuevo)
+                    {
+                        <input id="codigoProducto" type="text" value="@modelo.CodigoProducto" disabled
+                               class="@Inv("codigoproducto")" placeholder="Se completa al elegir la referencia" />
+                    }
+                    else
+                    {
+                        <input id="codigoProducto" type="text" value="@guardado!.CodigoProducto" disabled />
+                    }
+                    @Falta("codigoproducto")
+                </div>
+
+                <div class="campo">
+                    <label for="lote">Lote <span class="at-req">*</span></label>
+                    @if (EsNuevo)
+                    {
+                        <input id="lote" type="text" maxlength="60" class="@Inv("lote")"
+                               @bind="modelo.Lote" @bind:event="oninput" />
+                    }
+                    else
+                    {
+                        <input id="lote" type="text" value="@guardado!.Lote" disabled />
+                    }
+                    @Falta("lote")
+                </div>
+
+                <div class="campo">
+                    <label for="cantidad">Cantidad <span class="at-req">*</span></label>
+                    @if (EsNuevo)
+                    {
+                        <input id="cantidad" type="number" min="0" step="0.01" class="@Inv("cantidad")"
+                               @bind="modelo.Cantidad" @bind:event="oninput" />
+                    }
+                    else
+                    {
+                        <input id="cantidad" type="text" value="@guardado!.Cantidad?.ToString("0.##")" disabled />
+                    }
+                    @Falta("cantidad")
+                </div>
+            </div>
+        }
+
+        @if (EsNuevo)
+        {
+            <CampoObservacion Id="descripcionPqrs" Etiqueta="Descripción PQRS cliente *" Filas="4" Maximo="2000"
+                              @bind-Value="modelo.Descripcion" />
+            @Falta("descripcion")
+        }
+        else
+        {
+            <div class="campo">
+                <label>Descripción PQRS cliente</label>
+                <textarea rows="4" disabled>@guardado!.Descripcion</textarea>
+            </div>
+        }
+
+        <div class="campo">
+            <label>Adjunto PQRS (PDF) @if (EsNuevo) {
+                <span class="at-req">*</span>
+            }
+        </label>
+
+        @if (EsNuevo)
+        {
+            <label class="at-archivo @(faltan.Contains("adjunto") || errorArchivo is not null ? "invalido" : "")">
+                <i class="bi bi-file-earmark-pdf"></i>
+                <span>@(modelo.Adjunto is null ? $"Seleccionar PDF (máx. {MaxMb} MB)" : $"{modelo.AdjuntoNombre} · {TamanoTexto}")</span>
+                <InputFile OnChange="ElegirArchivo" accept=".pdf,application/pdf" class="at-input-oculto" />
+            </label>
+            @if (errorArchivo is not null)
+            {
+                <span class="msg-campo">@errorArchivo</span>
+            }
+            @Falta("adjunto")
+        }
+        else if (guardado!.TieneAdjunto)
+        {
+            <button type="button" class="btn-secundario" @onclick="VerAdjunto" disabled="@descargando">
+                <i class="bi bi-file-earmark-pdf"></i>
+                @(descargando ? "Descargando…" : $"Ver adjunto · {guardado.AdjuntoNombre}")
+            </button>
+        }
+        else
+        {
+            <p class="ped-vacio">Esta PQRS no tiene adjunto.</p>
+        }
+    </div>
+
+    @* Al montarla siempre queda Abierta; solo el área encargada (o Administrador / Gerencia) la cierra *@
+    @if (!EsNuevo)
+    {
+        <div class="campo">
+            <label>Estado PQRS</label>
+            @if (PuedeResponder)
+            {
+                <div class="pq-opciones">
+                    <button type="button" class="@ClaseEstado("Abierto")" @onclick='() => estadoSel = "Abierto"'>Abierto</button>
+                    <button type="button" class="@ClaseEstado("Cerrado")" @onclick='() => estadoSel = "Cerrado"'>Cerrado</button>
+                </div>
+            }
+            else
+            {
+                <input type="text" value="@guardado!.Estado" disabled />
+            }
+        </div>
+    }
+
+    @if (!EsNuevo)
+    {
+        @if (PuedeResponder)
+        {
+            <CampoObservacion Id="respuestaPqrs" Etiqueta="Respuesta del área" Filas="4" Maximo="2000"
+                              @bind-Value="respuesta" />
+            <div class="barra-botones">
+                <button type="button" class="btn-primario" @onclick="GuardarRespuesta" disabled="@guardandoRespuesta">
+                    @(guardandoRespuesta ? "Guardando…" : "Guardar respuesta")
+                </button>
+            </div>
+        }
+        else if (!string.IsNullOrWhiteSpace(guardado!.Respuesta))
+        {
+            <div class="campo">
+                <label>Respuesta del área</label>
+                <textarea rows="4" disabled>@guardado.Respuesta</textarea>
+            </div>
+        }
+
+        @if (!string.IsNullOrWhiteSpace(guardado!.Respondio))
+        {
+            <div class="campo">
+                <label>Respondió</label>
+                <input type="text" disabled
+                       value="@(guardado.Respondio + (guardado.Cerrado is { } c ? $" · cerrada el {c.ToLocalTime():dd/MM/yyyy HH:mm}" : ""))" />
+            </div>
+        }
+
+        <div class="campo">
+            <label>Montada por</label>
+            <input type="text" value="@($"{guardado!.UsuarioNombre} · {guardado.Creado.ToLocalTime():dd/MM/yyyy HH:mm}")" disabled />
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorGuardar))
+    {
+        <div class="msg-error">@errorGuardar</div>
+    }
+
+    <div class="barra-botones">
+        @if (EsNuevo)
+        {
+            <button type="submit" class="btn-primario" disabled="@guardando">
+                @(guardando ? "Guardando…" : "Guardar")
+            </button>
+        }
+        <button type="button" class="btn-secundario" @onclick="Volver">@(EsNuevo ? "Cancelar" : "Volver")</button>
+    </div>
+</EditForm>
+}
+
+@code {
+    [Parameter] public int? Codigo { get; set; }
+
+    // v=r: se abrió desde "PQRS Asesores" (así "Volver" regresa a esa lista)
+    [SupplyParameterFromQuery(Name = "v")] public string? Vista { get; set; }
+
+    const int MaxBytes = 10 * 1024 * 1024;
+    const int MaxMb = 10;
+
+    class ItemAsesor
+    {
+        public int Codigo { get; set; }
+        public string? Nombres { get; set; }
+        public string? Apellidos { get; set; }
+        public string Texto => $"{Nombres} {Apellidos}".Trim();
+    }
+
+    PqrsCrearDto modelo = new();
+    PqrsDto? guardado;
+    PqrsOpcionesDto opciones = new();
+    List<ItemAsesor> asesores = new();
+    List<ClienteDto> clientes = new();
+    List<ColorDto> colores = new();
+    ClienteDto? clienteSel;
+
+    string? respuesta, estadoSel = "Abierto";
+    string? errorCarga, errorGuardar, errorArchivo, claveCargada;
+    bool cargando = true, guardando, cargandoClientes, descargando, guardandoRespuesta;
+    HashSet<string> faltan = new();
+
+    bool EsNuevo => Codigo is null;
+    bool EsAsesorComercial => Sesion.Actual?.Rol == Roles.Asesor;
+    bool PuedeResponder => !EsNuevo && guardado?.PuedeResponder == true;
+    string TamanoTexto => $"{(modelo.Adjunto?.Length ?? 0) / 1024.0 / 1024.0:0.##} MB";
+
+    TipoSolicitudPqrsDto? TipoSel => opciones.Tipos.FirstOrDefault(t => t.Codigo == modelo.TipoSolicitud);
+
+    // Referencia, código, lote y cantidad solo se piden cuando el motivo lo exige (Calidad)
+    bool PideCalidad => EsNuevo
+        ? opciones.Motivos.FirstOrDefault(m => m.Codigo == modelo.Motivo)?.PideDatosCalidad == true
+        : guardado?.PideDatosCalidad == true;
+
+    string ClaseEstado(string estado) => "pq-opcion" + (estadoSel == estado ? " pq-activa" : "");
+
+    string Inv(string campo) => faltan.Contains(campo) ? "invalido" : "";
+
+    RenderFragment Falta(string campo) => builder =>
+    {
+        if (!faltan.Contains(campo)) return;
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "msg-campo");
+        builder.AddContent(2, campo == "adjunto" ? "Adjunte el PDF de la PQRS"
+            : campo == "cantidad" ? "Escriba una cantidad mayor a cero"
+            : "Este dato es obligatorio");
+        builder.CloseElement();
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var clave = Codigo?.ToString() ?? "nuevo";
+        if (clave == claveCargada) return;
+        claveCargada = clave;
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        cargando = true;
+        errorCarga = errorGuardar = errorArchivo = null;
+        faltan.Clear();
+        modelo = new();
+        guardado = null;
+        clientes = new();
+        clienteSel = null;
+
+        if (EsNuevo)
+        {
+            var ro = await Api.GetAsync<PqrsOpcionesDto>("api/pqrs/opciones");
+            if (!ro.Ok)
+            {
+                errorCarga = ro.Error ?? "No se pudieron cargar las opciones.";
+                cargando = false;
+                return;
+            }
+            opciones = ro.Datos ?? new();
+
+            // Las referencias son los colores del sistema
+            var rc = await Api.GetAsync<List<ColorDto>>("api/colores");
+            if (!rc.Ok)
+            {
+                errorCarga = rc.Error ?? "No se pudieron cargar las referencias.";
+                cargando = false;
+                return;
+            }
+            colores = (rc.Datos ?? new()).OrderBy(c => c.Codigo).ToList();
+
+            if (EsAsesorComercial)
+            {
+                // El asesor comercial monta PQRS solo a nombre propio
+                modelo.Asesor = Sesion.Actual?.Asesor ?? 0;
+                if (modelo.Asesor <= 0)
+                {
+                    errorCarga = "Su usuario no tiene un asesor asignado.";
+                    cargando = false;
+                    return;
+                }
+                await CargarClientes();
+            }
+            else
+            {
+                var ra = await Api.GetAsync<List<ItemAsesor>>("api/asesores");
+                if (!ra.Ok)
+                {
+                    errorCarga = ra.Error ?? "No se pudieron cargar los asesores.";
+                    cargando = false;
+                    return;
+                }
+                asesores = ra.Datos ?? new();
+
+                if (Sesion.Actual?.Asesor is int propio && asesores.Any(a => a.Codigo == propio))
+                {
+                    modelo.Asesor = propio;
+                    await CargarClientes();
+                }
+            }
+        }
+        else
+        {
+            var r = await Api.GetAsync<PqrsDto>($"api/pqrs/{Codigo}");
+            if (!r.Ok || r.Datos is null)
+            {
+                errorCarga = r.Error ?? "No se encontró la PQRS.";
+                cargando = false;
+                return;
+            }
+            guardado = r.Datos;
+            respuesta = guardado.Respuesta;
+            estadoSel = guardado.Estado;
+        }
+
+        cargando = false;
+    }
+
+    async Task CambioAsesor(ChangeEventArgs e)
+    {
+        modelo.Asesor = int.TryParse(e.Value?.ToString(), out var v) ? v : 0;
+        faltan.Remove("asesor");
+        ElegirCliente(0);
+        await CargarClientes();
+    }
+
+    async Task CargarClientes()
+    {
+        clientes = new();
+        if (modelo.Asesor <= 0) return;
+
+        cargandoClientes = true;
+        var r = await Api.GetAsync<List<ClienteDto>>($"api/clientes?asesor={modelo.Asesor}");
+        clientes = r.Datos ?? new();
+        cargandoClientes = false;
+        if (!r.Ok) Avisos.Error(r.Error ?? "No se pudieron cargar los clientes del asesor.");
+    }
+
+    static string? Propiedad(ClienteDto c, string nombre) => c.GetType().GetProperty(nombre)?.GetValue(c) as string;
+
+    void ElegirCliente(int codigo)
+    {
+        modelo.Cliente = codigo;
+        clienteSel = codigo > 0 ? clientes.FirstOrDefault(c => c.Codigo == codigo) : null;
+        modelo.CiudadNombre = clienteSel?.CiudadNombre;
+        faltan.Remove("cliente");
+
+        if (clienteSel is not null)
+        {
+            // Se precargan los datos del cliente; el asesor puede corregirlos para esta PQRS
+            modelo.Contacto = Propiedad(clienteSel, "Contacto") ?? modelo.Contacto;
+            modelo.Telefono = clienteSel.Celular ?? modelo.Telefono;
+        }
+    }
+
+    void ElegirReferencia(ColorDto? c)
+    {
+        modelo.Referencia = c?.Descripcion;
+        modelo.CodigoProducto = c?.Codigo.Trim();
+        faltan.Remove("referencia");
+        faltan.Remove("codigoproducto");
+    }
+
+    void CambioMotivo(ChangeEventArgs e)
+    {
+        modelo.Motivo = int.TryParse(e.Value?.ToString(), out var v) ? v : 0;
+        faltan.Remove("motivo");
+    }
+
+    void CambioTipo(ChangeEventArgs e)
+    {
+        modelo.TipoSolicitud = int.TryParse(e.Value?.ToString(), out var v) ? v : 0;
+        faltan.Remove("tipo");
+    }
+
+    async Task ElegirArchivo(InputFileChangeEventArgs e)
+    {
+        errorArchivo = null;
+        faltan.Remove("adjunto");
+        var archivo = e.File;
+
+        if (!archivo.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            errorArchivo = "Solo se permiten archivos PDF.";
+            return;
+        }
+        if (archivo.Size > MaxBytes)
+        {
+            errorArchivo = $"El archivo supera {MaxMb} MB.";
+            return;
+        }
+
+        try
+        {
+            using var flujo = archivo.OpenReadStream(MaxBytes);
+            using var memoria = new MemoryStream();
+            await flujo.CopyToAsync(memoria);
+            modelo.Adjunto = memoria.ToArray();
+            modelo.AdjuntoNombre = archivo.Name;
+        }
+        catch (IOException)
+        {
+            errorArchivo = "No se pudo leer el archivo. Intente de nuevo.";
+        }
+    }
+
+    bool Validar()
+    {
+        faltan.Clear();
+        if (modelo.Asesor <= 0) faltan.Add("asesor");
+        if (modelo.Cliente <= 0) faltan.Add("cliente");
+        if (string.IsNullOrWhiteSpace(modelo.Contacto)) faltan.Add("contacto");
+        if (string.IsNullOrWhiteSpace(modelo.Cargo)) faltan.Add("cargo");
+        if (string.IsNullOrWhiteSpace(modelo.Telefono)) faltan.Add("telefono");
+        if (modelo.Motivo <= 0) faltan.Add("motivo");
+        if (modelo.TipoSolicitud <= 0) faltan.Add("tipo");
+        if (string.IsNullOrWhiteSpace(modelo.Descripcion)) faltan.Add("descripcion");
+        if (modelo.Adjunto is null || modelo.Adjunto.Length == 0) faltan.Add("adjunto");
+
+        if (PideCalidad)
+        {
+            if (string.IsNullOrWhiteSpace(modelo.Referencia)) faltan.Add("referencia");
+            if (string.IsNullOrWhiteSpace(modelo.CodigoProducto)) faltan.Add("codigoproducto");
+            if (string.IsNullOrWhiteSpace(modelo.Lote)) faltan.Add("lote");
+            if (modelo.Cantidad is null or <= 0) faltan.Add("cantidad");
+        }
+        return faltan.Count == 0;
+    }
+
+    async Task Guardar()
+    {
+        if (guardando || !EsNuevo) return;
+        errorGuardar = null;
+
+        if (!Validar())
+        {
+            errorGuardar = "Revise los datos marcados en rojo.";
+            return;
+        }
+
+        // Si el motivo no pide datos de calidad, no se envían
+        if (!PideCalidad)
+        {
+            modelo.Referencia = modelo.CodigoProducto = modelo.Lote = null;
+            modelo.Cantidad = null;
+        }
+
+        guardando = true;
+        var r = await Api.PostAsync<PqrsDto>("api/pqrs", modelo);
+        guardando = false;
+
+        if (!r.Ok)
+        {
+            errorGuardar = r.Error ?? "No se pudo guardar la PQRS.";
+            Avisos.Error(errorGuardar);
+            return;
+        }
+
+        Avisos.Exito("PQRS registrada correctamente.");
+        Volver();
+    }
+
+    async Task GuardarRespuesta()
+    {
+        if (guardandoRespuesta || EsNuevo) return;
+
+        guardandoRespuesta = true;
+        var r = await Api.PutAsync<PqrsRespuestaDto>($"api/pqrs/{Codigo}/respuesta",
+            new PqrsRespuestaDto { Respuesta = respuesta, Estado = estadoSel ?? "Abierto" });
+        guardandoRespuesta = false;
+
+        if (!r.Ok)
+        {
+            Avisos.Error(r.Error ?? "No se pudo guardar la respuesta.");
+            return;
+        }
+
+        Avisos.Exito(estadoSel == "Cerrado" ? "PQRS cerrada correctamente." : "Respuesta guardada correctamente.");
+        Volver();
+    }
+
+    async Task VerAdjunto()
+    {
+        if (descargando) return;
+        descargando = true;
+        var r = await Api.GetAsync<ArchivoDescargaDto>($"api/pqrs/{Codigo}/adjunto");
+        descargando = false;
+
+        if (!r.Ok || r.Datos is null)
+        {
+            Avisos.Error(r.Error ?? "No se pudo obtener el adjunto.");
+            return;
+        }
+
+        await using var modulo = await JS.InvokeAsync<IJSObjectReference>(
+            "import", "./js/AsesoriaTecnicaForm.js");
+        await modulo.InvokeVoidAsync("descargar", r.Datos.Nombre, r.Datos.Contenido);
+    }
+
+    void Volver() => Nav.NavigateTo(Vista == "r" ? "pqrs-asesores" : "pqrs");
+}

@@ -1,0 +1,131 @@
+﻿@page "/pqrs"
+@page "/pqrs-asesores"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject NavigationManager Nav
+
+<PageTitle>PQRS</PageTitle>
+
+@if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (error is not null)
+{
+    <p class="estado error">
+        @error
+        <button class="enlace" @onclick="Cargar">Reintentar</button>
+    </p>
+}
+else
+{
+    <div class="ped-resumen">
+        <span>Total: <b>@pqrs.Count</b></span>
+        <span class="ped-chip"><b>@pqrs.Count(p => p.Estado == "Abierto")</b> Abiertas</span>
+        <span class="ped-chip ped-chip-cero"><b>@pqrs.Count(p => p.Estado == "Cerrado")</b> Cerradas</span>
+    </div>
+
+    <div class="ped-filtros">
+        <div class="ped-buscar">
+            <i class="bi bi-search"></i>
+            <input type="search" placeholder="Buscar por cliente, asesor, motivo o número"
+                   @bind="buscar" @bind:event="oninput" />
+        </div>
+
+        <select class="ped-estado-filtro" @bind="estadoFiltro">
+            <option value="">Todos los estados</option>
+            <option value="Abierto">Abierto</option>
+            <option value="Cerrado">Cerrado</option>
+        </select>
+    </div>
+
+    @if (Filtrados.Count == 0)
+    {
+        <p class="estado">@(Recibidas ? "No hay PQRS para su área." : "No hay PQRS para mostrar.")</p>
+    }
+    else
+    {
+        <div class="ped-lista">
+            @foreach (var p in Filtrados)
+            {
+                <div class="ped-item clicable" @onclick="() => Abrir(p.Codigo)">
+                    <div class="ped-izq">
+                        <div class="ped-cliente">@p.ClienteNombre</div>
+                        <div class="ped-detalle">
+                            #@p.Codigo · @p.Fecha.ToString("dd/MM/yyyy") · @p.MotivoNombre · @p.TipoNombre
+                        </div>
+                        <div class="ped-detalle">Asesor: @p.AsesorNombre</div>
+                    </div>
+                    <span class="ped-estado @(p.Estado == "Cerrado" ? "pq-cerrado" : "")">@p.Estado</span>
+                </div>
+            }
+        </div>
+    }
+
+    @if (PuedeCrear)
+    {
+        <button class="fab" title="Nueva PQRS" @onclick="Nueva"><i class="bi bi-plus-lg"></i></button>
+    }
+}
+
+@code {
+    static readonly string[] Creadores = [Roles.Asesor, Roles.AsesorTecnico, Roles.Administrador, Roles.Facturador];
+
+    List<PqrsDto> pqrs = new();
+    string buscar = "";
+    string estadoFiltro = "";
+    bool cargando = true;
+    string? error;
+    string? rutaCargada;
+
+    string RutaActual() => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+
+    // "PQRS" (Mis PQRS): las que montó el usuario. "PQRS Asesores": las que le corresponden a su área
+    bool Recibidas => RutaActual().StartsWith("pqrs-asesores", StringComparison.OrdinalIgnoreCase);
+
+    bool PuedeCrear => !Recibidas && Sesion.Actual?.Rol is { } rol && Creadores.Contains(rol);
+
+    List<PqrsDto> Filtrados
+    {
+        get
+        {
+            var t = buscar.Trim();
+            return pqrs
+                .Where(p => estadoFiltro == "" || p.Estado == estadoFiltro)
+                .Where(p => t == ""
+                    || p.ClienteNombre.Contains(t, StringComparison.OrdinalIgnoreCase)
+                    || p.AsesorNombre.Contains(t, StringComparison.OrdinalIgnoreCase)
+                    || p.MotivoNombre.Contains(t, StringComparison.OrdinalIgnoreCase)
+                    || p.Codigo.ToString() == t)
+                .ToList();
+        }
+    }
+
+    // Se vuelve a cargar al cambiar entre "PQRS" y "PQRS Asesores"
+    protected override async Task OnParametersSetAsync()
+    {
+        var ruta = RutaActual();
+        if (ruta == rutaCargada) return;
+        rutaCargada = ruta;
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+        buscar = "";
+        estadoFiltro = "";
+
+        var r = await Api.GetAsync<List<PqrsDto>>(Recibidas ? "api/pqrs?vista=recibidas" : "api/pqrs");
+        if (r.Ok) pqrs = r.Datos ?? new();
+        else error = r.Error ?? "No se pudieron cargar las PQRS.";
+
+        cargando = false;
+    }
+
+    void Abrir(int codigo) => Nav.NavigateTo($"pqrs/{codigo}" + (Recibidas ? "?v=r" : ""));
+
+    void Nueva() => Nav.NavigateTo("pqrs/nuevo");
+}

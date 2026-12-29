@@ -1,0 +1,44 @@
+﻿@using System.Linq.Expressions
+
+<div class="campo @(Ancho ? "ancho" : "")">
+    <label for="@Id">@Etiqueta</label>
+
+    <textarea id="@Id"
+              rows="@Filas"
+              maxlength="@Maximo"
+              disabled="@Deshabilitado"
+              value="@Value"
+              @oninput="Cambio"></textarea>
+
+    <div class="contador @ClaseContador">
+        <span>Máximo @Maximo caracteres</span>
+        <span>@Largo / @Maximo</span>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<string?>>? ValueExpression { get; set; }
+
+    [Parameter] public string Id { get; set; } = "";
+    [Parameter] public string Etiqueta { get; set; } = "Observaciones";
+    [Parameter] public int Maximo { get; set; } = 250;
+    [Parameter] public int Filas { get; set; } = 3;
+    [Parameter] public bool Deshabilitado { get; set; }
+    [Parameter] public bool Ancho { get; set; } = true;
+
+    int Largo => Value?.Length ?? 0;
+
+    // Naranja al llegar al 90 %, rojo al llegar al máximo
+    string ClaseContador => Largo >= Maximo ? "contador-lleno" : Largo >= Maximo * 0.9 ? "contador-alerta" : "";
+
+    async Task Cambio(ChangeEventArgs e)
+    {
+        var texto = e.Value?.ToString() ?? "";
+        if (texto.Length > Maximo) texto = texto[..Maximo];
+
+        Value = texto;
+        await ValueChanged.InvokeAsync(texto);
+    }
+}

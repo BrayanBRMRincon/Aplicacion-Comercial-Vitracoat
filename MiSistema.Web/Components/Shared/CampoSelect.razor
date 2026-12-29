@@ -1,0 +1,32 @@
+﻿@using System.Linq.Expressions
+
+<div class="campo">
+    <label>@Etiqueta</label>
+    <select class="@(Invalido ? "invalido" : "")" disabled="@Deshabilitado" @onchange="Cambio">
+        <option value="0" selected="@(Value <= 0)">Seleccione…</option>
+        @foreach (var o in Opciones)
+        {
+            <option value="@o.Codigo" selected="@(Value == o.Codigo)">@o.Texto</option>
+        }
+    </select>
+    @if (Invalido)
+    {
+        <span class="msg-campo">Este dato es obligatorio</span>
+    }
+</div>
+
+@code {
+    [Parameter] public string Etiqueta { get; set; } = "";
+    [Parameter] public List<OpcionCat> Opciones { get; set; } = new();
+    [Parameter] public int Value { get; set; }
+    [Parameter] public EventCallback<int> ValueChanged { get; set; }
+    [Parameter] public Expression<Func<int>>? ValueExpression { get; set; }
+    [Parameter] public bool Invalido { get; set; }
+    [Parameter] public bool Deshabilitado { get; set; }
+
+    Task Cambio(ChangeEventArgs e)
+    {
+        var valor = int.TryParse(e.Value?.ToString(), out var v) ? v : 0;
+        return ValueChanged.InvokeAsync(valor);
+    }
+}

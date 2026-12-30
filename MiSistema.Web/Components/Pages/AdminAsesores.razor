@@ -1,0 +1,254 @@
+﻿@page "/admin-asesores"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject AvisoService Avisos
+
+<PageTitle>Asesores</PageTitle>
+
+@if (!Sesion.Tiene("admin.asesores"))
+{
+    <p class="estado error">No tiene permiso para administrar asesores.</p>
+}
+else if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (error is not null)
+{
+    <p class="estado error">
+        @error
+        <button class="enlace" @onclick="Cargar">Reintentar</button>
+    </p>
+}
+else
+{
+    <div class="ped-resumen">
+        <span>Total: <b>@asesores.Count</b></span>
+    </div>
+
+    <div class="ped-filtros">
+        <div class="ped-buscar">
+            <i class="bi bi-search"></i>
+            <input type="search" placeholder="Buscar por nombre, correo o celular"
+                   @bind="buscar" @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (Filtrados.Count == 0)
+    {
+        <p class="estado">No hay asesores para mostrar.</p>
+    }
+    else
+    {
+        <div class="ped-lista">
+            @foreach (var a in Filtrados)
+            {
+                <div class="ped-item clicable" @onclick="() => Editar(a)">
+                    <div class="ped-izq">
+                        <div class="ped-cliente">@a.Nombres @a.Apellidos</div>
+                        <div class="ped-detalle">
+                            #@a.Codigo
+                            @if (!string.IsNullOrWhiteSpace(a.Correo))
+                            {
+                                <text> · @a.Correo</text>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(a.Celular))
+                            {
+                                <text> · @a.Celular</text>
+                            }
+                        </div>
+                        <div class="ped-detalle">@a.Clientes clientes · @a.Usuarios usuarios vinculados</div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    <button class="fab" title="Nuevo asesor" @onclick="Nuevo"><i class="bi bi-plus-lg"></i></button>
+}
+
+@if (form is not null)
+{
+    <div class="modal-fondo">
+        <div class="modal-caja ad-modal" role="dialog" aria-modal="true">
+            <h3>@(EsNuevo ? "Nuevo asesor" : $"Editar asesor #{codigoEditando}")</h3>
+
+            <div class="ad-dos">
+                <div class="campo">
+                    <label for="as-nombres">Nombres <span class="at-req">*</span></label>
+                    <input id="as-nombres" type="text" maxlength="70" class="@Inv("nombres")"
+                           @bind="form.Nombres" @bind:event="oninput" />
+                    @Falta("nombres", "Los nombres son obligatorios")
+                </div>
+
+                <div class="campo">
+                    <label for="as-apellidos">Apellidos <span class="at-req">*</span></label>
+                    <input id="as-apellidos" type="text" maxlength="70" class="@Inv("apellidos")"
+                           @bind="form.Apellidos" @bind:event="oninput" />
+                    @Falta("apellidos", "Los apellidos son obligatorios")
+                </div>
+
+                <div class="campo">
+                    <label for="as-correo">Correo</label>
+                    <input id="as-correo" type="email" maxlength="100" class="@Inv("correo")"
+                           @bind="form.Correo" @bind:event="oninput" />
+                    @Falta("correo", "Escriba un correo válido")
+                </div>
+
+                <div class="campo">
+                    <label for="as-celular">Celular</label>
+                    <input id="as-celular" type="text" inputmode="numeric" maxlength="10" class="@Inv("celular")"
+                           @bind="form.Celular" @bind:event="oninput" />
+                    @Falta("celular", "Solo números, máximo 10")
+                </div>
+            </div>
+
+            @if (EsNuevo)
+            {
+                <div class="ad-aviso">El código del asesor se asigna automáticamente. Para que pueda entrar al sistema, cree un usuario y vincúlelo a este asesor.</div>
+            }
+
+            @if (!string.IsNullOrEmpty(errorGuardar))
+            {
+                <div class="msg-error">@errorGuardar</div>
+            }
+
+            <div class="barra-botones">
+                <button type="button" class="btn-primario" @onclick="Guardar" disabled="@guardando">
+                    @(guardando ? "Guardando…" : "Guardar")
+                </button>
+                <button type="button" class="btn-secundario" @onclick="Cerrar">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    List<AdminAsesorDto> asesores = new();
+    AdminAsesorGuardarDto? form;
+    int codigoEditando;
+    string buscar = "";
+    string? error, errorGuardar;
+    bool cargando = true, guardando;
+    HashSet<string> faltan = new();
+
+    bool EsNuevo => codigoEditando == 0;
+
+    List<AdminAsesorDto> Filtrados
+    {
+        get
+        {
+            var t = buscar.Trim();
+            return asesores
+                .Where(a => t == ""
+                    || $"{a.Nombres} {a.Apellidos}".Contains(t, StringComparison.OrdinalIgnoreCase)
+                    || (a.Correo ?? "").Contains(t, StringComparison.OrdinalIgnoreCase)
+                    || (a.Celular ?? "").Contains(t, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    string Inv(string campo) => faltan.Contains(campo) ? "invalido" : "";
+
+    RenderFragment Falta(string campo, string mensaje) => builder =>
+    {
+        if (!faltan.Contains(campo)) return;
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "msg-campo");
+        builder.AddContent(2, mensaje);
+        builder.CloseElement();
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesion.Tiene("admin.asesores")) await Cargar();
+        else cargando = false;
+    }
+
+    async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+
+        var r = await Api.GetAsync<List<AdminAsesorDto>>("api/admin/asesores");
+        if (!r.Ok)
+        {
+            error = r.Error ?? "No se pudieron cargar los asesores.";
+            cargando = false;
+            return;
+        }
+
+        asesores = r.Datos ?? new();
+        cargando = false;
+    }
+
+    void Nuevo()
+    {
+        codigoEditando = 0;
+        form = new AdminAsesorGuardarDto();
+        faltan.Clear();
+        errorGuardar = null;
+    }
+
+    void Editar(AdminAsesorDto a)
+    {
+        codigoEditando = a.Codigo;
+        form = new AdminAsesorGuardarDto
+        {
+            Nombres = a.Nombres,
+            Apellidos = a.Apellidos,
+            Correo = a.Correo,
+            Celular = a.Celular
+        };
+        faltan.Clear();
+        errorGuardar = null;
+    }
+
+    void Cerrar() => form = null;
+
+    bool Validar()
+    {
+        faltan.Clear();
+        var f = form!;
+        if (string.IsNullOrWhiteSpace(f.Nombres)) faltan.Add("nombres");
+        if (string.IsNullOrWhiteSpace(f.Apellidos)) faltan.Add("apellidos");
+
+        var correo = f.Correo?.Trim() ?? "";
+        if (correo.Length > 0 && (!correo.Contains('@') || !System.Net.Mail.MailAddress.TryCreate(correo, out _)))
+            faltan.Add("correo");
+
+        var celular = f.Celular?.Trim() ?? "";
+        if (celular.Length > 0 && (celular.Length > 10 || !celular.All(char.IsDigit))) faltan.Add("celular");
+
+        return faltan.Count == 0;
+    }
+
+    async Task Guardar()
+    {
+        if (guardando || form is null) return;
+        errorGuardar = null;
+
+        if (!Validar())
+        {
+            errorGuardar = "Revise los datos marcados en rojo.";
+            return;
+        }
+
+        guardando = true;
+        var r = EsNuevo
+            ? await Api.PostAsync<AdminOkDto>("api/admin/asesores", form)
+            : await Api.PutAsync<AdminOkDto>($"api/admin/asesores/{codigoEditando}", form);
+        guardando = false;
+
+        if (!r.Ok)
+        {
+            errorGuardar = r.Error ?? "No se pudo guardar el asesor.";
+            return;
+        }
+
+        Avisos.Exito(EsNuevo ? "Asesor registrado correctamente." : "Asesor actualizado correctamente.");
+        form = null;
+        await Cargar();
+    }
+}

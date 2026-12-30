@@ -70,8 +70,6 @@ else
 }
 
 @code {
-    static readonly string[] Creadores = [Roles.Asesor, Roles.AsesorTecnico, Roles.Administrador, Roles.Facturador];
-
     List<PqrsDto> pqrs = new();
     string buscar = "";
     string estadoFiltro = "";
@@ -84,7 +82,7 @@ else
     // "PQRS" (Mis PQRS): las que montó el usuario. "PQRS Asesores": las que le corresponden a su área
     bool Recibidas => RutaActual().StartsWith("pqrs-asesores", StringComparison.OrdinalIgnoreCase);
 
-    bool PuedeCrear => !Recibidas && Sesion.Actual?.Rol is { } rol && Creadores.Contains(rol);
+    bool PuedeCrear => !Recibidas && Sesion.Tiene(PermisoDto.PqrsCrear);
 
     List<PqrsDto> Filtrados
     {

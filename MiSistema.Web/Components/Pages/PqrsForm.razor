@@ -326,6 +326,21 @@ else
             </div>
         }
 
+        @if (MostrarComentarioGerencia)
+        {
+            <CampoObservacion Id="comentariosGerenciaPqrs" Etiqueta="Comentarios de gerencia" Filas="3" Maximo="500"
+                              Deshabilitado="@(!PuedeComentarGerencia)" @bind-Value="comentarioGerencia" />
+        }
+
+        @if (PuedeComentarGerencia)
+        {
+            <div class="barra-botones">
+                <button type="button" class="btn-primario" @onclick="GuardarComentarioGerencia" disabled="@guardandoComentario">
+                    @(guardandoComentario ? "Guardando…" : "Guardar comentario")
+                </button>
+            </div>
+        }
+
         <div class="campo">
             <label>Montada por</label>
             <input type="text" value="@($"{guardado!.UsuarioNombre} · {guardado.Creado.ToLocalTime():dd/MM/yyyy HH:mm}")" disabled />
@@ -374,14 +389,19 @@ else
     List<ColorDto> colores = new();
     ClienteDto? clienteSel;
 
-    string? respuesta, estadoSel = "Abierto";
+    string? respuesta, estadoSel = "Abierto", comentarioGerencia;
+    bool guardandoComentario;
     string? errorCarga, errorGuardar, errorArchivo, claveCargada;
     bool cargando = true, guardando, cargandoClientes, descargando, guardandoRespuesta;
     HashSet<string> faltan = new();
 
     bool EsNuevo => Codigo is null;
-    bool EsAsesorComercial => Sesion.Actual?.Rol == Roles.Asesor;
+    // Quien tiene un asesor ligado monta PQRS solo a nombre de su asesor; quien ve todas las PQRS elige el asesor
+    bool EsAsesorComercial => Sesion.Actual?.Asesor is not null && !Sesion.Tiene(PermisoDto.PqrsVerTodas);
     bool PuedeResponder => !EsNuevo && guardado?.PuedeResponder == true;
+    // Gerencia comenta sin poder responder ni cerrar; los demás ven su comentario si existe
+    bool PuedeComentarGerencia => !EsNuevo && Sesion.Tiene("pqrs.comentar") && Sesion.Tiene(PermisoDto.PqrsVerTodas);
+    bool MostrarComentarioGerencia => !EsNuevo && (!string.IsNullOrWhiteSpace(comentarioGerencia) || PuedeComentarGerencia);
     string TamanoTexto => $"{(modelo.Adjunto?.Length ?? 0) / 1024.0 / 1024.0:0.##} MB";
 
     TipoSolicitudPqrsDto? TipoSel => opciones.Tipos.FirstOrDefault(t => t.Codigo == modelo.TipoSolicitud);
@@ -486,6 +506,7 @@ else
             }
             guardado = r.Datos;
             respuesta = guardado.Respuesta;
+            comentarioGerencia = guardado.ComentariosGerencia;
             estadoSel = guardado.Estado;
         }
 
@@ -634,6 +655,24 @@ else
 
         Avisos.Exito("PQRS registrada correctamente.");
         Volver();
+    }
+
+    async Task GuardarComentarioGerencia()
+    {
+        if (guardandoComentario || EsNuevo) return;
+
+        guardandoComentario = true;
+        var r = await Api.PutAsync<PqrsComentarioDto>($"api/pqrs/{Codigo}/comentario-gerencia",
+            new PqrsComentarioDto { Comentario = comentarioGerencia });
+        guardandoComentario = false;
+
+        if (!r.Ok)
+        {
+            Avisos.Error(r.Error ?? "No se pudo guardar el comentario.");
+            return;
+        }
+
+        Avisos.Exito("Comentario guardado correctamente.");
     }
 
     async Task GuardarRespuesta()

@@ -50,6 +50,7 @@ public class PqrsDto
     public decimal? Cantidad { get; set; }
     public string? Respuesta { get; set; }
     public string? Respondio { get; set; }
+    public string? ComentariosGerencia { get; set; }
     public DateTime? Cerrado { get; set; }
     public string? UsuarioNombre { get; set; }
     public DateTime Creado { get; set; }
@@ -82,4 +83,10 @@ public class PqrsRespuestaDto
 {
     public string? Respuesta { get; set; }
     public string Estado { get; set; } = "Abierto";   // "Abierto" o "Cerrado"
+}
+
+// Comentario de Gerencia sobre una PQRS (no modifica la respuesta ni el estado)
+public class PqrsComentarioDto
+{
+    public string? Comentario { get; set; }
 }

@@ -13,9 +13,6 @@ namespace MiSistema.Api.Controllers;
 [Authorize]
 public class CorreosController : ControllerBase
 {
-    // Solo estos roles pueden enviar notificaciones por correo
-    private static readonly string[] RolesPermitidos = [Roles.Facturador, Roles.Administrador];
-
     private readonly CorreoService _correo;
     private readonly ComercialContext _db;
 
@@ -25,14 +22,8 @@ public class CorreosController : ControllerBase
         _db = db;
     }
 
-    private bool RolPermitido()
-    {
-        var rol = User.Claims
-            .Where(c => c.Type == ClaimTypes.Role || c.Type == "role")
-            .Select(c => c.Value)
-            .FirstOrDefault();
-        return rol is not null && RolesPermitidos.Contains(rol);
-    }
+    // Solo quien tenga el permiso "correo.enviar" puede enviar notificaciones por correo
+    private bool RolPermitido() => User.Tiene(PermisoDto.CorreoEnviar);
 
     // Lista de contactos activos + correo del asesor que montó la solicitud
     [HttpGet("opciones")]

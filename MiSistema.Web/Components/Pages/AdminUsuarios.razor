@@ -1,0 +1,357 @@
+﻿@page "/admin-usuarios"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject AvisoService Avisos
+
+<PageTitle>Usuarios</PageTitle>
+
+@if (!Sesion.Tiene("admin.usuarios"))
+{
+    <p class="estado error">No tiene permiso para administrar usuarios.</p>
+}
+else if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (error is not null)
+{
+    <p class="estado error">
+        @error
+        <button class="enlace" @onclick="Cargar">Reintentar</button>
+    </p>
+}
+else
+{
+    <div class="ped-resumen">
+        <span>Total: <b>@usuarios.Count</b></span>
+        <span class="ped-chip"><b>@usuarios.Count(u => u.Activo)</b> Activos</span>
+        <span class="ped-chip ped-chip-cero"><b>@usuarios.Count(u => !u.Activo)</b> Inactivos</span>
+    </div>
+
+    <div class="ped-filtros">
+        <div class="ped-buscar">
+            <i class="bi bi-search"></i>
+            <input type="search" placeholder="Buscar por nombre, correo, rol o asesor"
+                   @bind="buscar" @bind:event="oninput" />
+        </div>
+
+        <select class="ped-estado-filtro" @bind="estadoFiltro">
+            <option value="">Todos</option>
+            <option value="A">Activos</option>
+            <option value="I">Inactivos</option>
+        </select>
+    </div>
+
+    @if (Filtrados.Count == 0)
+    {
+        <p class="estado">No hay usuarios para mostrar.</p>
+    }
+    else
+    {
+        <div class="ped-lista">
+            @foreach (var u in Filtrados)
+            {
+                <div class="ped-item clicable" @onclick="() => Editar(u)">
+                    <div class="ped-izq">
+                        <div class="ped-cliente">@u.Nombre</div>
+                        <div class="ped-detalle">@u.Correo</div>
+                        <div class="ped-detalle">
+                            Roles: @u.RolesTexto
+                            @if (!string.IsNullOrEmpty(u.AsesorNombre))
+                            {
+                                <text> · Asesor: @u.AsesorNombre</text>
+                            }
+                        </div>
+                    </div>
+                    <span class="ped-estado @(u.Activo ? "" : "ad-chip-inactivo")">@(u.Activo ? "Activo" : "Inactivo")</span>
+                </div>
+            }
+        </div>
+    }
+
+    <button class="fab" title="Nuevo usuario" @onclick="Nuevo"><i class="bi bi-plus-lg"></i></button>
+}
+
+@if (form is not null)
+{
+    <div class="modal-fondo">
+        <div class="modal-caja ad-modal" role="dialog" aria-modal="true">
+            <h3>@(EsNuevo ? "Nuevo usuario" : "Editar usuario")</h3>
+
+            <div class="ad-dos">
+                <div class="campo">
+                    <label for="au-nombre">Nombre <span class="at-req">*</span></label>
+                    <input id="au-nombre" type="text" maxlength="100" class="@Inv("nombre")"
+                           @bind="form.Nombre" @bind:event="oninput" />
+                    @Falta("nombre", "El nombre es obligatorio")
+                </div>
+
+                <div class="campo">
+                    <label for="au-correo">Correo <span class="at-req">*</span></label>
+                    <input id="au-correo" type="email" maxlength="100" class="@Inv("correo")"
+                           @bind="form.Correo" @bind:event="oninput" />
+                    @Falta("correo", "Escriba un correo válido")
+                </div>
+            </div>
+
+            @if (EsNuevo)
+            {
+                <div class="campo">
+                    <label for="au-clave">Contraseña inicial <span class="at-req">*</span></label>
+                    <input id="au-clave" type="text" autocomplete="off" class="@Inv("clave")"
+                           @bind="form.Clave" @bind:event="oninput" />
+                    <span class="ad-ayuda">Mínimo 8 caracteres. Entréguesela al usuario para que la cambie.</span>
+                    @Falta("clave", "La contraseña debe tener al menos 8 caracteres")
+                </div>
+            }
+
+            <div class="campo">
+                <label for="au-asesor">Asesor vinculado</label>
+                <select id="au-asesor" class="@Inv("asesor")" value="@(form.Asesor ?? 0)" @onchange="CambioAsesor">
+                    <option value="0">Ninguno</option>
+                    @foreach (var a in opciones.Asesores)
+                    {
+                        <option value="@a.Codigo">@a.Texto</option>
+                    }
+                </select>
+                <span class="ad-ayuda">Define de quién son los clientes, pedidos, muestras y desarrollos "propios". Obligatorio con el rol Asesor.</span>
+                @Falta("asesor", "Con el rol Asesor debe vincular un asesor")
+            </div>
+
+            <div class="ad-bloque">
+                <div class="ad-titulo">Roles <span class="at-req">*</span></div>
+                @foreach (var r in opciones.Roles)
+                {
+                    <label class="ad-check">
+                        <input type="checkbox" checked="@form.Roles.Contains(r.Codigo)"
+                               @onchange="e => CambioRol(r.Codigo, e)" />
+                        <span>@r.Texto</span>
+                    </label>
+                }
+                <span class="ad-ayuda">Los permisos del usuario son la suma de los permisos de todos sus roles.</span>
+                @Falta("roles", "Seleccione al menos un rol")
+            </div>
+
+            <label class="ad-check">
+                <input type="checkbox" @bind="form.Activo" />
+                <span>Usuario activo<small>Si lo desactiva, ya no podrá iniciar sesión.</small></span>
+            </label>
+
+            @if (!EsNuevo)
+            {
+                <div class="ad-bloque">
+                    <div class="ad-titulo">Restablecer contraseña</div>
+                    <div class="ad-clave">
+                        <input type="text" autocomplete="off" placeholder="Nueva contraseña (mínimo 8)"
+                               @bind="nuevaClave" @bind:event="oninput" />
+                        <button type="button" class="btn-secundario" @onclick="ReiniciarClave" disabled="@guardandoClave">
+                            @(guardandoClave ? "Guardando…" : "Restablecer")
+                        </button>
+                    </div>
+                </div>
+            }
+
+            <div class="ad-aviso">Los cambios de roles se aplican la próxima vez que el usuario inicie sesión.</div>
+
+            @if (!string.IsNullOrEmpty(errorGuardar))
+            {
+                <div class="msg-error">@errorGuardar</div>
+            }
+
+            <div class="barra-botones">
+                <button type="button" class="btn-primario" @onclick="Guardar" disabled="@guardando">
+                    @(guardando ? "Guardando…" : "Guardar")
+                </button>
+                <button type="button" class="btn-secundario" @onclick="Cerrar">Cancelar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    List<AdminUsuarioDto> usuarios = new();
+    AdminOpcionesDto opciones = new();
+    AdminUsuarioGuardarDto? form;
+    int codigoEditando;
+    string buscar = "";
+    string estadoFiltro = "";
+    string nuevaClave = "";
+    string? error, errorGuardar;
+    bool cargando = true, guardando, guardandoClave;
+    HashSet<string> faltan = new();
+
+    bool EsNuevo => codigoEditando == 0;
+
+    List<AdminUsuarioDto> Filtrados
+    {
+        get
+        {
+            var t = buscar.Trim();
+            return usuarios
+                .Where(u => estadoFiltro == "" || (estadoFiltro == "A" ? u.Activo : !u.Activo))
+                .Where(u => t == ""
+                    || u.Nombre.Contains(t, StringComparison.OrdinalIgnoreCase)
+                    || u.Correo.Contains(t, StringComparison.OrdinalIgnoreCase)
+                    || u.RolesTexto.Contains(t, StringComparison.OrdinalIgnoreCase)
+                    || (u.AsesorNombre ?? "").Contains(t, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    string Inv(string campo) => faltan.Contains(campo) ? "invalido" : "";
+
+    RenderFragment Falta(string campo, string mensaje) => builder =>
+    {
+        if (!faltan.Contains(campo)) return;
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "msg-campo");
+        builder.AddContent(2, mensaje);
+        builder.CloseElement();
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesion.Tiene("admin.usuarios")) await Cargar();
+        else cargando = false;
+    }
+
+    async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+
+        var r = await Api.GetAsync<List<AdminUsuarioDto>>("api/admin/usuarios");
+        var o = await Api.GetAsync<AdminOpcionesDto>("api/admin/opciones");
+        if (!r.Ok || !o.Ok)
+        {
+            error = r.Error ?? o.Error ?? "No se pudieron cargar los usuarios.";
+            cargando = false;
+            return;
+        }
+
+        usuarios = r.Datos ?? new();
+        opciones = o.Datos ?? new();
+        cargando = false;
+    }
+
+    void Nuevo()
+    {
+        codigoEditando = 0;
+        form = new AdminUsuarioGuardarDto { Activo = true };
+        Reiniciar();
+    }
+
+    void Editar(AdminUsuarioDto u)
+    {
+        codigoEditando = u.Codigo;
+        form = new AdminUsuarioGuardarDto
+        {
+            Nombre = u.Nombre,
+            Correo = u.Correo,
+            Activo = u.Activo,
+            Asesor = u.Asesor,
+            Roles = u.Roles.ToList()
+        };
+        Reiniciar();
+    }
+
+    void Reiniciar()
+    {
+        faltan.Clear();
+        errorGuardar = null;
+        nuevaClave = "";
+    }
+
+    void Cerrar() => form = null;
+
+    void CambioAsesor(ChangeEventArgs e)
+    {
+        var v = int.TryParse(e.Value?.ToString(), out var n) ? n : 0;
+        form!.Asesor = v > 0 ? v : null;
+        faltan.Remove("asesor");
+    }
+
+    void CambioRol(int rol, ChangeEventArgs e)
+    {
+        var marcado = e.Value is true;
+        if (marcado && !form!.Roles.Contains(rol)) form!.Roles.Add(rol);
+        if (!marcado) form!.Roles.Remove(rol);
+        faltan.Remove("roles");
+        faltan.Remove("asesor");
+    }
+
+    bool TieneRolAsesor =>
+        opciones.Roles.Any(r => form!.Roles.Contains(r.Codigo)
+                                && r.Texto.Trim().Equals("asesor", StringComparison.OrdinalIgnoreCase));
+
+    bool Validar()
+    {
+        faltan.Clear();
+        var f = form!;
+        if (string.IsNullOrWhiteSpace(f.Nombre)) faltan.Add("nombre");
+
+        var correo = f.Correo?.Trim() ?? "";
+        if (correo.Length == 0 || !correo.Contains('@') || !System.Net.Mail.MailAddress.TryCreate(correo, out _))
+            faltan.Add("correo");
+
+        if (EsNuevo && (f.Clave ?? "").Length < 8) faltan.Add("clave");
+        if (f.Roles.Count == 0) faltan.Add("roles");
+        if (TieneRolAsesor && f.Asesor is null) faltan.Add("asesor");
+        return faltan.Count == 0;
+    }
+
+    async Task Guardar()
+    {
+        if (guardando || form is null) return;
+        errorGuardar = null;
+
+        if (!Validar())
+        {
+            errorGuardar = "Revise los datos marcados en rojo.";
+            return;
+        }
+
+        guardando = true;
+        var r = EsNuevo
+            ? await Api.PostAsync<AdminOkDto>("api/admin/usuarios", form)
+            : await Api.PutAsync<AdminOkDto>($"api/admin/usuarios/{codigoEditando}", form);
+        guardando = false;
+
+        if (!r.Ok)
+        {
+            errorGuardar = r.Error ?? "No se pudo guardar el usuario.";
+            return;
+        }
+
+        Avisos.Exito(EsNuevo ? "Usuario creado correctamente." : "Usuario actualizado correctamente.");
+        form = null;
+        await Cargar();
+    }
+
+    async Task ReiniciarClave()
+    {
+        if (guardandoClave || form is null || EsNuevo) return;
+
+        if (nuevaClave.Length < 8)
+        {
+            errorGuardar = "La contraseña debe tener al menos 8 caracteres.";
+            return;
+        }
+
+        errorGuardar = null;
+        guardandoClave = true;
+        var r = await Api.PutAsync<AdminOkDto>($"api/admin/usuarios/{codigoEditando}/clave",
+            new AdminClaveDto { Clave = nuevaClave });
+        guardandoClave = false;
+
+        if (!r.Ok)
+        {
+            errorGuardar = r.Error ?? "No se pudo restablecer la contraseña.";
+            return;
+        }
+
+        nuevaClave = "";
+        Avisos.Exito("Contraseña restablecida.");
+    }
+}

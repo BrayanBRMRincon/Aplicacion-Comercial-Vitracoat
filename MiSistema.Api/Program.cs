@@ -56,9 +56,11 @@ builder.Services.AddScoped<IPedidoService, PedidoService>();
 builder.Services.AddScoped<IMuestraService, MuestraService>();
 builder.Services.AddScoped<IDesarrolloService, DesarrolloService>();
 builder.Services.AddScoped<ICatalogoService, CatalogoService>();
+builder.Services.AddScoped<PermisoService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUsuarioService, UsuarioService>();
 builder.Services.AddSingleton<IPasswordHasher<Tblusuario>, PasswordHasher<Tblusuario>>();
+builder.Services.AddScoped<AdministracionService>();
 
 // Correo (notificaciones)
 builder.Services.Configure<CorreoOpciones>(builder.Configuration.GetSection("Correo"));
@@ -75,6 +77,7 @@ builder.Services.AddSingleton<IAlmacenArchivos>(sp =>
 });
 builder.Services.AddScoped<AsesoriaTecnicaService>();
 builder.Services.AddScoped<PqrsService>();
+builder.Services.AddScoped<SeguimientoService>();
 
 // Autenticación JWT
 var jwt = builder.Configuration.GetSection("Jwt");
@@ -135,6 +138,9 @@ app.UseHttpsRedirection();
 
 app.UseAuthentication();
 app.UseAuthorization();
+
+// Gerencia consulta pedidos, muestras y desarrollos sin modificarlos (debe ir después de la autenticación)
+app.UseMiddleware<GerenciaSoloConsultaMiddleware>();
 
 // Todo exige sesión, salvo lo marcado con [AllowAnonymous] (el login)
 app.MapControllers().RequireAuthorization();

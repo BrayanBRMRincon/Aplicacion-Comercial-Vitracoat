@@ -32,7 +32,7 @@
                 }
 
                 <nav class="side-nav @(menuEscritorio ? "" : "esc-cerrado") @(menuMovil ? "mov-abierto" : "")">
-                    @foreach (var item in MenuApp.Visibles(Sesion.Actual?.Rol))
+                    @foreach (var item in MenuApp.Visibles(Sesion.Actual))
                     {
                         <NavLink href="@item.Ruta" class="tab" ActiveClass="activo" @onclick="CerrarMovil">
                             <i class="bi @item.Icono"></i>
@@ -42,7 +42,7 @@
                 </nav>
 
                 <main class="contenido">
-                    <div class="subtitulo">@MenuApp.Titulo(Nav.ToBaseRelativePath(Nav.Uri))</div>
+                    <div class="subtitulo">@MenuApp.Titulo(Nav.ToBaseRelativePath(Nav.Uri), Sesion.Actual)</div>
 
                     @* La clave obliga a crear la página de nuevo al cambiar de ruta, aunque sea la misma
                        pantalla (por ejemplo "Mis muestras" -> "Muestras asesores"), así siempre carga sus datos. *@

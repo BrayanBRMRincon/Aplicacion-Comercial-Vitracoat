@@ -172,6 +172,21 @@ else
                           Deshabilitado="@BloqueoObservacion" @bind-Value="modelo.ObservacionesAsesor" />
         @Falta("obsasesor", "Explique en las observaciones por qué cierra o rechaza el desarrollo")
 
+        @if (MostrarComentarioGerencia)
+        {
+            <CampoObservacion Id="comentGerencia" Etiqueta="Comentarios de gerencia" Filas="3" Maximo="250"
+                              Deshabilitado="@(!PuedeComentarGerencia)" @bind-Value="comentarioGerencia" />
+        }
+
+        @if (PuedeComentarGerencia)
+        {
+            <div class="barra-botones">
+                <button type="button" class="btn-primario" @onclick="GuardarComentarioGerencia" disabled="@guardandoComentario">
+                    @(guardandoComentario ? "Guardando…" : "Guardar comentario")
+                </button>
+            </div>
+        }
+
         @* ---------- Seguimiento: solo si el estado elegido es Entregado/Aprobado ---------- *@
         @if (VentaSeleccionada)
         {
@@ -338,8 +353,17 @@ else
     bool EstaTerminado => EsRechazo(NombreEstadoGuardado) || EsExito(NombreEstadoGuardado);
 
     // Un desarrollo en estado final no se puede modificar ni devolver a otro estado
-    // Producción solo consulta: no cambia nada
-    bool SoloLectura => Sesion.Actual?.Rol == Roles.Produccion;
+    // Gerencia (sin permiso para montar desarrollos) solo consulta y escribe sus comentarios
+    bool EsGerencia => Sesion.Actual?.Rol == Roles.Gerencia && !Sesion.Tiene("desarrollos.crear");
+
+    // Producción y Gerencia solo consultan: no cambian nada
+    bool SoloLectura => Sesion.Actual?.Rol == Roles.Produccion || EsGerencia;
+
+    // Los comentarios de gerencia los escribe quien tiene el permiso, aunque el desarrollo esté terminado
+    string? comentarioGerencia;
+    bool guardandoComentario;
+    bool PuedeComentarGerencia => !EsNuevo && Sesion.Tiene("desarrollos.comentar");
+    bool MostrarComentarioGerencia => !EsNuevo && (!string.IsNullOrWhiteSpace(comentarioGerencia) || PuedeComentarGerencia);
 
     bool BloqueoTotal => !EsNuevo && (EstaTerminado || SoloLectura);
 
@@ -367,6 +391,7 @@ else
 
     string MensajeBloqueo =>
         EsNuevo ? ""
+        : EsGerencia ? "Solo puede consultar este desarrollo y escribir los comentarios de gerencia."
         : SoloLectura ? "Solo puede consultar este desarrollo."
         : EsRechazo(NombreEstadoGuardado) ? $"Este desarrollo está en estado «{NombreEstadoGuardado}» y no se puede modificar."
         : EstaTerminado ? $"Este desarrollo ya está en estado «{NombreEstadoGuardado}» y no se puede modificar."
@@ -569,6 +594,10 @@ else
             temperaturaTxt = d.TemperaturaCurado.ToString(CultureInfo.InvariantCulture);
             vendidaTxt = d.CantidadVendida?.ToString("0.##", CultureInfo.InvariantCulture) ?? "";
 
+            // El comentario de gerencia se lee aparte (columna nueva fuera del modelo del desarrollo)
+            var rc = await Api.GetAsync<ComentarioGerenciaDto>($"api/desarrollos/{Codigo}/comentario-gerencia");
+            comentarioGerencia = rc.Ok ? rc.Datos?.Comentario : null;
+
             // El cliente puede no estar en la lista filtrada: se agrega para mostrarlo
             if (clientes.All(c => c.Codigo != d.Cliente))
                 clientes.Add(new ClienteDto { Codigo = d.Cliente, Nombre = d.ClienteNombre });
@@ -708,6 +737,25 @@ else
 
         Avisos.Exito(EsNuevo ? "Desarrollo guardado correctamente." : "Desarrollo actualizado correctamente.");
         Volver();
+    }
+
+    // Gerencia guarda solo su comentario, sin tocar el resto del desarrollo
+    async Task GuardarComentarioGerencia()
+    {
+        if (guardandoComentario || EsNuevo) return;
+
+        guardandoComentario = true;
+        var r = await Api.PutAsync<ComentarioGerenciaDto>($"api/desarrollos/{Codigo}/comentario-gerencia",
+            new ComentarioGerenciaDto { Comentario = comentarioGerencia });
+        guardandoComentario = false;
+
+        if (!r.Ok)
+        {
+            Avisos.Error(r.Error ?? "No se pudo guardar el comentario.");
+            return;
+        }
+
+        Avisos.Exito("Comentario guardado correctamente.");
     }
 
     void Volver() => Nav.NavigateTo(EsAsesor || Sesion.Actual?.Asesor == modelo.Asesor ? "mis-desarrollos" : "desarrollos-asesores");

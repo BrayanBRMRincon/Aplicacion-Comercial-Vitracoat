@@ -108,6 +108,12 @@ else
             </button>
         </div>
     </EditForm>
+
+    @* Seguimiento: comentarios del asesor sobre el cliente (solo con el cliente ya guardado) *@
+    @if (!EsNuevo)
+    {
+        <SeguimientoCliente Cliente="Codigo!.Value" />
+    }
 }
 
 @code {

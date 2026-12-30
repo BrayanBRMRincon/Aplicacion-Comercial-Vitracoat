@@ -1,0 +1,109 @@
+﻿/* wwwroot/css/admin.css - pantallas de administracion (usuarios, roles, asesores) */
+.modal-caja.ad-modal {
+    width: min(680px, 94vw);
+    max-width: 94vw;
+    max-height: 90vh;
+    overflow-y: auto;
+    text-align: left;
+}
+
+.ad-modal h3 {
+    margin-top: 0;
+}
+
+.ad-modal .campo {
+    margin-top: 14px;
+}
+
+.ad-dos {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+}
+
+    .ad-dos .campo {
+        margin-top: 14px;
+    }
+
+@media (max-width: 600px) {
+    .ad-dos {
+        grid-template-columns: 1fr;
+    }
+}
+
+.ad-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 6px 0;
+    cursor: pointer;
+}
+
+    .ad-check input {
+        margin-top: 3px;
+    }
+
+    .ad-check small {
+        display: block;
+        opacity: .7;
+    }
+
+.ad-bloque {
+    margin-top: 14px;
+    padding: 12px;
+    border: 1px solid rgba(128, 128, 128, .35);
+    border-radius: 6px;
+}
+
+    .ad-bloque > .ad-titulo {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 4px;
+        font-weight: 600;
+    }
+
+.ad-ayuda {
+    display: block;
+    margin-top: 4px;
+    font-size: .8rem;
+    opacity: .7;
+}
+
+.ad-clave {
+    display: flex;
+    gap: 8px;
+}
+
+    .ad-clave input {
+        flex: 1;
+    }
+
+.ad-chip-inactivo {
+    background: rgba(128, 128, 128, .2);
+    color: inherit;
+}
+
+.ad-chip-sistema {
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: 10px;
+    font-size: .72rem;
+    background: rgba(255, 152, 0, .2);
+}
+
+.ad-aviso {
+    margin-top: 14px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-size: .88rem;
+    background: rgba(255, 152, 0, .12);
+}
+
+.ad-peligro {
+    color: #c62828;
+}
+
+html[data-tema="oscuro"] .ad-peligro {
+    color: #ef9a9a;
+}

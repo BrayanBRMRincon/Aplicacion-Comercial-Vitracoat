@@ -119,11 +119,12 @@ else
     bool cargando = true, cargado;
     string? error;
 
-    // El asesor comercial ve directamente los informes de sus clientes; los demás eligen primero el asesor
-    bool EsAsesorComercial => Sesion.Actual?.Rol == Roles.Asesor;
+    // Quien solo consulta lo suyo (asesor comercial) ve directamente sus informes;
+    // quien ve todas las asesorías o las monta elige primero el asesor
+    bool EsAsesorComercial => !Sesion.Tiene(PermisoDto.AsesoriasVerTodas) && !Sesion.Tiene(PermisoDto.AsesoriasCrear);
     bool ElegirAsesor => !EsAsesorComercial && asesorSel is null;
 
-    bool PuedeCrear => Sesion.Actual?.Rol is Roles.AsesorTecnico or Roles.Administrador;
+    bool PuedeCrear => Sesion.Tiene(PermisoDto.AsesoriasCrear);
 
     int Total(AsesorItem a) => informes.Count(i => i.Asesor == a.Codigo);
 

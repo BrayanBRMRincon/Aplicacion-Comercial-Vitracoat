@@ -21,12 +21,14 @@ public class AuthService : IAuthService
     private readonly ComercialContext _db;
     private readonly IPasswordHasher<Tblusuario> _hasher;
     private readonly IConfiguration _config;
+    private readonly PermisoService _permisos;
 
-    public AuthService(ComercialContext db, IPasswordHasher<Tblusuario> hasher, IConfiguration config)
+    public AuthService(ComercialContext db, IPasswordHasher<Tblusuario> hasher, IConfiguration config, PermisoService permisos)
     {
         _db = db;
         _hasher = hasher;
         _config = config;
+        _permisos = permisos;
     }
 
     // null = correo o clave incorrectos (no se dice cuál, a propósito)
@@ -47,7 +49,7 @@ public class AuthService : IAuthService
             await _db.SaveChangesAsync();
         }
 
-        return CrearSesion(usuario);
+        return await CrearSesionAsync(usuario);
     }
 
     public async Task<(bool Ok, string? Error)> CambiarClaveAsync(int codigo, CambiarClaveDto dto)
@@ -63,18 +65,22 @@ public class AuthService : IAuthService
         return (true, null);
     }
 
-    private SesionDto CrearSesion(Tblusuario u)
+    private async Task<SesionDto> CrearSesionAsync(Tblusuario u)
     {
         var minutos = _config.GetValue("Jwt:MinutosExpira", 480);
         var expira = DateTime.UtcNow.AddMinutes(minutos);
+
+        // Todos los roles del usuario y la suma de sus permisos
+        var (roles, permisos) = await _permisos.CargarAsync(u.Codigo, u.Rol);
 
         var claims = new List<Claim>
         {
             new("sub", u.Codigo.ToString()),
             new("name", u.Nombre),
-            new("email", u.Correo),
-            new("role", u.RolNavigation.Nombre)
+            new("email", u.Correo)
         };
+        claims.AddRange(roles.Select(r => new Claim("role", r)));
+        claims.AddRange(permisos.Select(p => new Claim("perm", p)));
         if (u.Asesor.HasValue)
             claims.Add(new Claim("asesor", u.Asesor.Value.ToString()));
 
@@ -95,7 +101,9 @@ public class AuthService : IAuthService
             Codigo = u.Codigo,
             Nombre = u.Nombre,
             Correo = u.Correo,
-            Rol = u.RolNavigation.Nombre,
+            Rol = u.RolNavigation.Nombre,   // rol principal (las pantallas antiguas todavía lo usan)
+            Roles = roles,
+            Permisos = permisos,
             Asesor = u.Asesor
         };
     }

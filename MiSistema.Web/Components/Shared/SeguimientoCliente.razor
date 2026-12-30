@@ -1,0 +1,201 @@
+﻿@using MiSistema.Web.Components.Shared
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject AvisoService Avisos
+
+<section class="seg">
+    <div class="seg-cab">
+        <h3>Seguimiento <span class="seg-num">@seguimientos.Count</span></h3>
+        <span class="seg-dias">@ResumenDias</span>
+    </div>
+
+    @if (cargando)
+    {
+        <p class="estado">Cargando…</p>
+    }
+    else if (error is not null)
+    {
+        <p class="estado error">
+            @error
+            <button type="button" class="enlace" @onclick="Cargar">Reintentar</button>
+        </p>
+    }
+    else
+    {
+        @if (seguimientos.Count == 0)
+        {
+            <p class="seg-vacio">Todavía no hay seguimientos para este cliente.</p>
+        }
+        else
+        {
+            <div class="seg-lista">
+                @foreach (var s in seguimientos)
+                {
+                    var abierto = abiertos.Contains(s.Codigo);
+                    <div class="seg-item" @onclick="() => Alternar(s.Codigo)">
+                        <div class="seg-texto @(abierto ? "seg-abierto" : "")">@s.Comentarios</div>
+                        <div class="seg-meta">
+                            @s.Fecha.ToString("dd/MM/yyyy")
+                            @if (!string.IsNullOrWhiteSpace(s.CategoriaNombre))
+                            {
+                                <span> · @s.CategoriaNombre</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(s.UsuarioNombre))
+                            {
+                                <span> · @s.UsuarioNombre</span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (PuedeAgregar)
+        {
+            @if (!agregando)
+            {
+                <div class="seg-acciones">
+                    <button type="button" class="enlace" @onclick="Abrir">Agregar comentario</button>
+                </div>
+            }
+            else
+            {
+                <div class="seg-form">
+                    <div class="campo">
+                        <label for="segCategoria">Categoría</label>
+                        <select id="segCategoria" value="@nuevo.Categoria" @onchange="CambioCategoria">
+                            <option value="0">Seleccione…</option>
+                            @foreach (var c in categorias)
+                            {
+                                <option value="@c.Codigo">@c.Nombre</option>
+                            }
+                        </select>
+                    </div>
+
+                    <CampoObservacion Id="segComentarios" Etiqueta="Comentarios *" Filas="4" Maximo="250"
+                                      @bind-Value="nuevo.Comentarios" />
+                    @if (faltaComentario)
+                    {
+                        <span class="msg-campo">Escriba el comentario</span>
+                    }
+
+                    <div class="campo">
+                        <label for="segFecha">Fecha <span class="at-req">*</span></label>
+                        <input id="segFecha" type="date" max="@Hoy" value="@nuevo.Fecha.ToString("yyyy-MM-dd")" @onchange="CambioFecha" />
+                        @if (faltaFecha)
+                        {
+                            <span class="msg-campo">La fecha no puede ser futura</span>
+                        }
+                    </div>
+
+                    <div class="barra-botones">
+                        <button type="button" class="btn-primario" @onclick="Guardar" disabled="@guardando">
+                            @(guardando ? "Guardando…" : "Guardar")
+                        </button>
+                        <button type="button" class="btn-secundario" @onclick="Cerrar">Cancelar</button>
+                    </div>
+                </div>
+            }
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public int Cliente { get; set; }
+
+    List<SeguimientoClienteDto> seguimientos = new();
+    List<CategoriaSeguimientoDto> categorias = new();
+    HashSet<int> abiertos = new();
+    SeguimientoCrearDto nuevo = new();
+    bool cargando = true, agregando, guardando, faltaComentario, faltaFecha;
+    string? error;
+    int clienteCargado;
+
+    // La API vuelve a validar que el cliente sea de su asesor
+    bool PuedeAgregar => Sesion.Tiene(PermisoDto.SeguimientoCrear);
+
+    string Hoy => DateTime.Today.ToString("yyyy-MM-dd");
+
+    // Días transcurridos desde el último seguimiento
+    string ResumenDias
+    {
+        get
+        {
+            if (seguimientos.Count == 0) return "Sin seguimientos";
+            var dias = (DateTime.Today - seguimientos.Max(s => s.Fecha).Date).Days;
+            if (dias < 0) dias = 0;
+            return dias == 0 ? "Último seguimiento: hoy" : $"Último seguimiento hace {dias} {(dias == 1 ? "día" : "días")}";
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (clienteCargado == Cliente) return;
+        clienteCargado = Cliente;
+        await Cargar();
+    }
+
+    async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+        agregando = false;
+
+        var r = await Api.GetAsync<List<SeguimientoClienteDto>>($"api/clientes/{Cliente}/seguimientos");
+        if (r.Ok) seguimientos = r.Datos ?? new();
+        else error = r.Error ?? "No se pudo cargar el seguimiento.";
+
+        cargando = false;
+    }
+
+    void Alternar(int codigo)
+    {
+        if (!abiertos.Remove(codigo)) abiertos.Add(codigo);
+    }
+
+    async Task Abrir()
+    {
+        nuevo = new SeguimientoCrearDto { Fecha = DateTime.Today };
+        faltaComentario = faltaFecha = false;
+
+        if (categorias.Count == 0)
+        {
+            var r = await Api.GetAsync<List<CategoriaSeguimientoDto>>("api/seguimientos/categorias");
+            categorias = r.Datos ?? new();
+        }
+        agregando = true;
+    }
+
+    void Cerrar() => agregando = false;
+
+    void CambioCategoria(ChangeEventArgs e) =>
+        nuevo.Categoria = int.TryParse(e.Value?.ToString(), out var v) && v > 0 ? v : null;
+
+    void CambioFecha(ChangeEventArgs e)
+    {
+        if (DateTime.TryParse(e.Value?.ToString(), out var f)) nuevo.Fecha = f;
+        faltaFecha = false;
+    }
+
+    async Task Guardar()
+    {
+        if (guardando) return;
+
+        faltaComentario = string.IsNullOrWhiteSpace(nuevo.Comentarios);
+        faltaFecha = nuevo.Fecha.Date > DateTime.Today;
+        if (faltaComentario || faltaFecha) return;
+
+        guardando = true;
+        var r = await Api.PostAsync<SeguimientoClienteDto>($"api/clientes/{Cliente}/seguimientos", nuevo);
+        guardando = false;
+
+        if (!r.Ok)
+        {
+            Avisos.Error(r.Error ?? "No se pudo guardar el seguimiento.");
+            return;
+        }
+
+        Avisos.Exito("Seguimiento guardado correctamente.");
+        await Cargar();
+    }
+}

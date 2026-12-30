@@ -163,6 +163,15 @@ else
                               Deshabilitado="@BloqueoGerencia" @bind-Value="modelo.ComentariosGerencia" />
         }
 
+        @if (PuedeComentarGerencia)
+        {
+            <div class="barra-botones">
+                <button type="button" class="btn-primario" @onclick="GuardarComentarioGerencia" disabled="@guardandoComentario">
+                    @(guardandoComentario ? "Guardando…" : "Guardar comentario")
+                </button>
+            </div>
+        }
+
         @if (EntregadaSeleccionada)
         {
             <div class="ped-rejilla">
@@ -358,8 +367,11 @@ else
     // Cancelada o entregada: estados finales, ya no se puede modificar nada ni volver a otro estado
     bool EstaTerminada => EstaCancelada || EstaEntregada;
 
-    // Producción solo consulta: no cambia nada
-    bool SoloLectura => Sesion.Actual?.Rol == Roles.Produccion;
+    // Gerencia (sin permiso para montar muestras) solo consulta y escribe sus comentarios
+    bool EsGerencia => Sesion.Actual?.Rol == Roles.Gerencia && !Sesion.Tiene("muestras.crear");
+
+    // Producción y Gerencia solo consultan: no cambian nada
+    bool SoloLectura => Sesion.Actual?.Rol == Roles.Produccion || EsGerencia;
 
     bool BloqueoTotal => !EsNuevo && (EstaTerminada || SoloLectura);
 
@@ -385,10 +397,12 @@ else
     bool PuedeRevisar => !EsNuevo && !EsAsesor && !BloqueoTotal;
     bool MostrarComentarioOficina => !string.IsNullOrWhiteSpace(modelo.ComentariosOficina) || PuedeRevisar;
 
-    // Los comentarios de gerencia solo los escriben Gerencia y Administrador; los demás roles internos los ven (solo lectura)
-    bool PuedeComentarGerencia => Sesion.Actual?.Rol is Roles.Gerencia or Roles.Administrador;
-    bool BloqueoGerencia => BloqueoRevision || !PuedeComentarGerencia;
-    bool MostrarComentarioGerencia => !string.IsNullOrWhiteSpace(modelo.ComentariosGerencia) || PuedeRevisar;
+    // Los comentarios de gerencia los escribe quien tiene el permiso (Gerencia y Administrador), aunque la muestra
+    // esté terminada; los demás los ven en solo lectura
+    bool PuedeComentarGerencia => !EsNuevo && Sesion.Tiene("muestras.comentar");
+    bool BloqueoGerencia => !PuedeComentarGerencia;
+    bool MostrarComentarioGerencia => !string.IsNullOrWhiteSpace(modelo.ComentariosGerencia) || PuedeComentarGerencia;
+    bool guardandoComentario;
 
     // "¿Generó venta?" y cantidad solo aplican cuando el estado elegido es Entregado
     bool EntregadaSeleccionada =>
@@ -400,7 +414,8 @@ else
     bool EstadoEditable => !EsNuevo && !BloqueoTotal;
 
     string MensajeBloqueo =>
-        SoloLectura && !EsNuevo ? "Solo puede consultar esta muestra."
+        EsGerencia && !EsNuevo ? "Solo puede consultar esta muestra y escribir los comentarios de gerencia."
+        : SoloLectura && !EsNuevo ? "Solo puede consultar esta muestra."
         : EstaCancelada && !EsNuevo ? "Esta muestra está cancelada y no se puede modificar."
         : EstaEntregada && !EsNuevo ? "Esta muestra ya fue entregada y no se puede modificar."
         : !EsNuevo && EsAsesor ? "Solo se puede cambiar el estado de la muestra (cancelarla o marcarla como entregada)."
@@ -787,6 +802,25 @@ else
 
         Avisos.Exito(EsNuevo ? "Muestra guardada correctamente." : "Muestra actualizada correctamente.");
         Volver();
+    }
+
+    // Gerencia guarda solo su comentario, sin tocar el resto de la muestra
+    async Task GuardarComentarioGerencia()
+    {
+        if (guardandoComentario || EsNuevo) return;
+
+        guardandoComentario = true;
+        var r = await Api.PutAsync<ComentarioGerenciaDto>($"api/muestras/{Codigo}/comentario-gerencia",
+            new ComentarioGerenciaDto { Comentario = modelo.ComentariosGerencia });
+        guardandoComentario = false;
+
+        if (!r.Ok)
+        {
+            Avisos.Error(r.Error ?? "No se pudo guardar el comentario.");
+            return;
+        }
+
+        Avisos.Exito("Comentario guardado correctamente.");
     }
 
     void Volver() => Nav.NavigateTo(EsAsesor || Sesion.Actual?.Asesor == modelo.Asesor ? "mis-muestras" : "muestras-asesores");

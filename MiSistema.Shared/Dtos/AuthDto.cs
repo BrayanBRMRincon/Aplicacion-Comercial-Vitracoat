@@ -20,6 +20,8 @@ public class SesionDto
     public string Correo { get; set; } = "";
     public string Rol { get; set; } = "";
     public int? Asesor { get; set; }
+    public List<string> Roles { get; set; } = new();
+    public List<string> Permisos { get; set; } = new();
 }
 
 public class CambiarClaveDto

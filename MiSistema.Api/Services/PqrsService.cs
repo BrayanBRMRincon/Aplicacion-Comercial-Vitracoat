@@ -31,6 +31,7 @@ public class PqrsService
         "t.descripcion as \"Descripcion\", (t.archivo is not null) as \"TieneAdjunto\", t.archivonombre as \"AdjuntoNombre\", " +
         "t.estado as \"Estado\", t.referencia as \"Referencia\", t.codigoproducto as \"CodigoProducto\", " +
         "t.lote as \"Lote\", t.cantidad as \"Cantidad\", t.respuesta as \"Respuesta\", t.respondio as \"Respondio\", " +
+        "t.comentariosgerencia as \"ComentariosGerencia\", " +
         "t.cerrado as \"Cerrado\", t.usuarionombre as \"UsuarioNombre\", t.creado as \"Creado\", " +
         "false as \"PuedeResponder\" " +
         "from tblpqrs t " +
@@ -47,9 +48,6 @@ public class PqrsService
         _almacen = almacen;
     }
 
-    // Administrador y Gerencia ven y atienden todas las PQRS
-    public static bool VeTodo(string? rol) => rol is Roles.Administrador or Roles.Gerencia;
-
     public async Task<int?> AsesorDeUsuarioAsync(int? usuario, CancellationToken ct)
     {
         if (usuario is null) return null;
@@ -63,7 +61,7 @@ public class PqrsService
     //  "mias":       las que montó él o las de su asesor
     //  "recibidas":  las de las áreas (motivos) que atiende; Administrador y Gerencia, todas
     //  "cualquiera": detalle, cualquiera de las dos
-    private static (string Sql, List<object> Args) Alcance(string vista, string? rol, int? usuario, int? asesor, int? codigo = null)
+    private static (string Sql, List<object> Args) Alcance(string vista, bool veTodo, int? usuario, int? asesor, int? codigo = null)
     {
         var condiciones = new List<string>();
         var args = new List<object>();
@@ -85,7 +83,7 @@ public class PqrsService
             var pa = P(a);
             condiciones.Add($"(t.usuario = {pu} or t.asesor = {pa})");
         }
-        else if (!VeTodo(rol))
+        else if (!veTodo)
         {
             var pu = P(u);
             var areas = $"t.motivo in (select motivo from tblmotivopqrsusuario where usuario = {pu})";
@@ -103,10 +101,10 @@ public class PqrsService
         return (condiciones.Count == 0 ? "" : " where " + string.Join(" and ", condiciones), args);
     }
 
-    private async Task MarcarPuedeResponderAsync(List<PqrsDto> filas, string? rol, int? usuario, CancellationToken ct)
+    private async Task MarcarPuedeResponderAsync(List<PqrsDto> filas, bool responderTodas, int? usuario, CancellationToken ct)
     {
         if (filas.Count == 0) return;
-        if (VeTodo(rol))
+        if (responderTodas)
         {
             foreach (var f in filas) f.PuedeResponder = true;
             return;
@@ -130,32 +128,33 @@ public class PqrsService
         return new PqrsOpcionesDto { Motivos = motivos, Tipos = tipos };
     }
 
-    public async Task<List<PqrsDto>> ListarAsync(string vista, string? rol, int? usuario, int? asesor, CancellationToken ct)
+    public async Task<List<PqrsDto>> ListarAsync(string vista, bool veTodo, bool responderTodas, int? usuario, int? asesor, CancellationToken ct)
     {
-        var (donde, args) = Alcance(vista, rol, usuario, asesor);
+        var (donde, args) = Alcance(vista, veTodo, usuario, asesor);
         var lista = await _db.Database
             .SqlQueryRaw<PqrsDto>(Consulta + donde + " order by t.codigo desc", args.ToArray())
             .ToListAsync(ct);
-        await MarcarPuedeResponderAsync(lista, rol, usuario, ct);
+        await MarcarPuedeResponderAsync(lista, responderTodas, usuario, ct);
         return lista;
     }
 
-    public async Task<PqrsDto?> ObtenerAsync(int codigo, string? rol, int? usuario, int? asesor, CancellationToken ct)
+    public async Task<PqrsDto?> ObtenerAsync(int codigo, bool veTodo, bool responderTodas, int? usuario, int? asesor, CancellationToken ct)
     {
-        var (donde, args) = Alcance("cualquiera", rol, usuario, asesor, codigo);
+        var (donde, args) = Alcance("cualquiera", veTodo, usuario, asesor, codigo);
         var lista = await _db.Database
             .SqlQueryRaw<PqrsDto>(Consulta + donde, args.ToArray())
             .ToListAsync(ct);
-        await MarcarPuedeResponderAsync(lista, rol, usuario, ct);
+        await MarcarPuedeResponderAsync(lista, responderTodas, usuario, ct);
         return lista.FirstOrDefault();
     }
 
     public async Task<(int? Codigo, string? Error)> CrearAsync(
-        PqrsCrearDto dto, string? rol, int? usuario, string usuarioNombre, CancellationToken ct)
+        PqrsCrearDto dto, bool veTodo, int? usuario, string usuarioNombre, CancellationToken ct)
     {
-        // El asesor comercial solo monta PQRS a nombre de su propio asesor
+        // Quien tiene un asesor ligado monta PQRS solo a nombre de su asesor;
+        // quien ve todas las PQRS (Administrador, Gerencia) puede elegir cualquier asesor
         var asesorId = dto.Asesor;
-        if (rol == Roles.Asesor)
+        if (!veTodo)
         {
             var propio = await AsesorDeUsuarioAsync(usuario, ct);
             if (propio is null) return (null, "Su usuario no tiene un asesor asignado.");
@@ -248,9 +247,9 @@ public class PqrsService
         return (nuevo.First(), null);
     }
 
-    // El área encargada (o Administrador / Gerencia) responde y abre o cierra la PQRS. Devuelve el error o null.
+    // El área encargada (o quien puede responder todas) responde y abre o cierra la PQRS. Devuelve el error o null.
     public async Task<string?> ResponderAsync(
-        int codigo, PqrsRespuestaDto dto, string? rol, int? usuario, string usuarioNombre, CancellationToken ct)
+        int codigo, PqrsRespuestaDto dto, bool responderTodas, int? usuario, string usuarioNombre, CancellationToken ct)
     {
         var estado = dto.Estado switch
         {
@@ -270,7 +269,7 @@ public class PqrsService
             .ToListAsync(ct);
         if (motivos.Count == 0) return "No se encontró la PQRS.";
 
-        if (!VeTodo(rol))
+        if (!responderTodas)
         {
             var motivo = motivos[0];
             var u = usuario ?? -1;
@@ -287,10 +286,26 @@ public class PqrsService
         return null;
     }
 
-    public async Task<ArchivoDescargaDto?> ObtenerAdjuntoAsync(
-        int codigo, string? rol, int? usuario, int? asesor, CancellationToken ct)
+    // Gerencia comenta sin tocar la respuesta ni el estado. Devuelve el error o null.
+    public async Task<string?> ComentarGerenciaAsync(int codigo, string? comentario, CancellationToken ct)
     {
-        var (donde, args) = Alcance("cualquiera", rol, usuario, asesor, codigo);
+        var texto = string.IsNullOrWhiteSpace(comentario) ? null : comentario.Trim();
+        if ((texto?.Length ?? 0) > 500) return "El comentario supera 500 caracteres.";
+
+        var id = codigo;
+        var existe = await _db.Database
+            .SqlQuery<int>($"select count(*)::int as \"Value\" from tblpqrs where codigo = {id}")
+            .ToListAsync(ct);
+        if (existe.FirstOrDefault() == 0) return "No se encontró la PQRS.";
+
+        await _db.Database.ExecuteSqlAsync($"update tblpqrs set comentariosgerencia = {texto} where codigo = {id}", ct);
+        return null;
+    }
+
+    public async Task<ArchivoDescargaDto?> ObtenerAdjuntoAsync(
+        int codigo, bool veTodo, int? usuario, int? asesor, CancellationToken ct)
+    {
+        var (donde, args) = Alcance("cualquiera", veTodo, usuario, asesor, codigo);
         var filas = await _db.Database
             .SqlQueryRaw<FilaAdjuntoPqrs>(
                 "select t.archivo as \"Archivo\", t.archivonombre as \"Nombre\" from tblpqrs t" + donde,

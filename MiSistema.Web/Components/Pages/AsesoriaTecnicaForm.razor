@@ -260,8 +260,8 @@ else
     string Hoy => DateTime.Today.ToString("yyyy-MM-dd");
     string FechaTexto => (EsNuevo ? modelo.Fecha : guardado?.Fecha ?? DateTime.Today).ToString("yyyy-MM-dd");
     // El asesor comercial y gerencia comentan sobre el informe ya guardado
-    bool PuedeComentarAsesor => !EsNuevo && Sesion.Actual?.Rol == Roles.Asesor;
-    bool PuedeComentarGerencia => !EsNuevo && Sesion.Actual?.Rol is Roles.Gerencia or Roles.Administrador;
+    bool PuedeComentarAsesor => !EsNuevo && Sesion.Tiene(PermisoDto.AsesoriasComentar) && !Sesion.Tiene(PermisoDto.AsesoriasVerTodas);
+    bool PuedeComentarGerencia => !EsNuevo && Sesion.Tiene(PermisoDto.AsesoriasComentar) && Sesion.Tiene(PermisoDto.AsesoriasVerTodas);
     bool MostrarComentarioAsesor => !string.IsNullOrWhiteSpace(comentarioAsesor) || PuedeComentarAsesor;
     bool MostrarComentarioGerencia => !string.IsNullOrWhiteSpace(comentarioGerencia) || PuedeComentarGerencia;
 
@@ -524,7 +524,7 @@ else
     void Volver()
     {
         var asesor = EsNuevo ? modelo.Asesor : guardado?.Asesor ?? 0;
-        var comercial = Sesion.Actual?.Rol == Roles.Asesor;
+        var comercial = !Sesion.Tiene(PermisoDto.AsesoriasVerTodas) && !Sesion.Tiene(PermisoDto.AsesoriasCrear);
         Nav.NavigateTo(!comercial && asesor > 0 ? $"asesorias-tecnicas?asesor={asesor}" : "asesorias-tecnicas");
     }
 }

@@ -20,6 +20,11 @@ public class SesionService : AuthenticationStateProvider
     public SesionDto? Actual => _actual;
     public string? Token => _actual?.Token;
 
+    // ¿El usuario tiene este permiso? (la suma de los permisos de todos sus roles)
+    public bool Tiene(string permiso) => _actual?.Permisos.Contains(permiso) == true;
+
+    public bool TieneAlguno(params string[] permisos) => permisos.Any(Tiene);
+
     public override async Task<AuthenticationState> GetAuthenticationStateAsync()
     {
         if (!_cargada)
@@ -43,7 +48,8 @@ public class SesionService : AuthenticationStateProvider
 
         if (_actual is null) return Anonimo;
 
-        if (_actual.Expira <= DateTime.UtcNow)
+        // Una sesión guardada antes de existir los permisos no sirve: se pide iniciar sesión de nuevo
+        if (_actual.Expira <= DateTime.UtcNow || _actual.Permisos.Count == 0)
         {
             _actual = null;
             await _almacen.DeleteAsync(Llave);
@@ -75,9 +81,12 @@ public class SesionService : AuthenticationStateProvider
         {
             new(ClaimTypes.NameIdentifier, s.Codigo.ToString()),
             new(ClaimTypes.Name, s.Nombre),
-            new(ClaimTypes.Email, s.Correo),
-            new(ClaimTypes.Role, s.Rol)
+            new(ClaimTypes.Email, s.Correo)
         };
+
+        var roles = s.Roles.Count > 0 ? s.Roles : new List<string> { s.Rol };
+        claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
+
         if (s.Asesor.HasValue)
             claims.Add(new Claim("asesor", s.Asesor.Value.ToString()));
 

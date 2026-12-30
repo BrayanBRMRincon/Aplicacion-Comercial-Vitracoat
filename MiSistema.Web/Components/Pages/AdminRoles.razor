@@ -1,0 +1,307 @@
+﻿@page "/admin-roles"
+@attribute [Authorize]
+@inject ApiClient Api
+@inject SesionService Sesion
+@inject AvisoService Avisos
+
+<PageTitle>Roles</PageTitle>
+
+@if (!Sesion.Tiene("admin.roles"))
+{
+    <p class="estado error">No tiene permiso para administrar roles.</p>
+}
+else if (cargando)
+{
+    <p class="estado">Cargando…</p>
+}
+else if (error is not null)
+{
+    <p class="estado error">
+        @error
+        <button class="enlace" @onclick="Cargar">Reintentar</button>
+    </p>
+}
+else
+{
+    <div class="ped-resumen">
+        <span>Total: <b>@roles.Count</b></span>
+    </div>
+
+    <div class="ped-lista">
+        @foreach (var r in roles)
+        {
+            <div class="ped-item clicable" @onclick="() => Editar(r)">
+                <div class="ped-izq">
+                    <div class="ped-cliente">
+                        @r.Nombre
+                        @if (r.Sistema)
+                        {
+                            <span class="ad-chip-sistema">Base</span>
+                        }
+                    </div>
+                    <div class="ped-detalle">@(string.IsNullOrWhiteSpace(r.Descripcion) ? "Sin descripción" : r.Descripcion)</div>
+                    <div class="ped-detalle">@r.Permisos permisos · @r.Usuarios usuarios</div>
+                </div>
+                <span class="ped-estado @(r.Activo ? "" : "ad-chip-inactivo")">@(r.Activo ? "Activo" : "Inactivo")</span>
+            </div>
+        }
+    </div>
+
+    <button class="fab" title="Nuevo rol" @onclick="Nuevo"><i class="bi bi-plus-lg"></i></button>
+}
+
+@if (form is not null)
+{
+    <div class="modal-fondo">
+        <div class="modal-caja ad-modal" role="dialog" aria-modal="true">
+            <h3>@(EsNuevo ? "Nuevo rol" : $"Rol {form.Nombre}")</h3>
+
+            <div class="campo">
+                <label for="ar-nombre">Nombre <span class="at-req">*</span></label>
+                <input id="ar-nombre" type="text" maxlength="30" class="@Inv("nombre")"
+                       disabled="@sistema" @bind="form.Nombre" @bind:event="oninput" />
+                @if (sistema)
+                {
+                    <span class="ad-ayuda">El nombre de un rol base no se puede cambiar.</span>
+                }
+                @Falta("nombre", "El nombre es obligatorio")
+            </div>
+
+            <div class="campo">
+                <label for="ar-desc">Descripción</label>
+                <input id="ar-desc" type="text" maxlength="150" @bind="form.Descripcion" @bind:event="oninput" />
+            </div>
+
+            <label class="ad-check">
+                <input type="checkbox" @bind="form.Activo" disabled="@EsAdministrador" />
+                <span>Rol activo<small>Un rol inactivo no da permisos a sus usuarios.</small></span>
+            </label>
+
+            @if (EsAdministrador)
+            {
+                <div class="ad-aviso">El rol Administrador siempre conserva los permisos de administración y no se puede desactivar.</div>
+            }
+
+            <div class="ad-bloque">
+                <div class="ad-titulo">Permisos (@form.Permisos.Count de @catalogo.Count)</div>
+
+                @foreach (var grupo in Modulos)
+                {
+                    <div class="ad-bloque">
+                        <div class="ad-titulo">
+                            <span>@grupo.Key</span>
+                            <button type="button" class="enlace" @onclick="() => AlternarModulo(grupo.Key)">
+                                @(ModuloCompleto(grupo.Key) ? "Quitar todos" : "Marcar todos")
+                            </button>
+                        </div>
+                        @foreach (var p in grupo)
+                        {
+                            <label class="ad-check">
+                                <input type="checkbox" checked="@form.Permisos.Contains(p.Clave)"
+                                       disabled="@Bloqueado(p.Clave)"
+                                       @onchange="e => CambioPermiso(p.Clave, e)" />
+                                <span>@p.Descripcion<small>@p.Clave</small></span>
+                            </label>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="ad-aviso">Los cambios de permisos se aplican la próxima vez que cada usuario inicie sesión.</div>
+
+            @if (!string.IsNullOrEmpty(errorGuardar))
+            {
+                <div class="msg-error">@errorGuardar</div>
+            }
+
+            <div class="barra-botones">
+                <button type="button" class="btn-primario" @onclick="Guardar" disabled="@guardando">
+                    @(guardando ? "Guardando…" : "Guardar")
+                </button>
+                <button type="button" class="btn-secundario" @onclick="Cerrar">Cancelar</button>
+
+                @if (!EsNuevo && !sistema && confirmandoEliminar)
+                {
+                    <button type="button" class="btn-secundario ad-peligro" @onclick="Eliminar" disabled="@guardando">Sí, eliminar</button>
+                }
+                else if (!EsNuevo && !sistema)
+                {
+                    <button type="button" class="btn-secundario ad-peligro" @onclick="PedirEliminar">Eliminar</button>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    List<AdminRolDto> roles = new();
+    List<AdminPermisoDto> catalogo = new();
+    AdminRolGuardarDto? form;
+    int codigoEditando;
+    bool sistema, confirmandoEliminar;
+    string? error, errorGuardar;
+    bool cargando = true, guardando;
+    HashSet<string> faltan = new();
+
+    static readonly string[] PermisosAdmin = ["admin.usuarios", "admin.asesores", "admin.roles"];
+
+    bool EsNuevo => codigoEditando == 0;
+
+    // El Administrador siempre conserva los permisos de administración
+    bool EsAdministrador => form is not null && !EsNuevo
+        && form.Nombre.Trim().Equals("administrador", StringComparison.OrdinalIgnoreCase);
+
+    bool Bloqueado(string clave) => EsAdministrador && PermisosAdmin.Contains(clave);
+
+    IEnumerable<IGrouping<string, AdminPermisoDto>> Modulos => catalogo.GroupBy(p => p.Modulo);
+
+    string Inv(string campo) => faltan.Contains(campo) ? "invalido" : "";
+
+    RenderFragment Falta(string campo, string mensaje) => builder =>
+    {
+        if (!faltan.Contains(campo)) return;
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "msg-campo");
+        builder.AddContent(2, mensaje);
+        builder.CloseElement();
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesion.Tiene("admin.roles")) await Cargar();
+        else cargando = false;
+    }
+
+    async Task Cargar()
+    {
+        cargando = true;
+        error = null;
+
+        var r = await Api.GetAsync<List<AdminRolDto>>("api/admin/roles");
+        var p = await Api.GetAsync<List<AdminPermisoDto>>("api/admin/roles/permisos");
+        if (!r.Ok || !p.Ok)
+        {
+            error = r.Error ?? p.Error ?? "No se pudieron cargar los roles.";
+            cargando = false;
+            return;
+        }
+
+        roles = r.Datos ?? new();
+        catalogo = p.Datos ?? new();
+        cargando = false;
+    }
+
+    void Nuevo()
+    {
+        codigoEditando = 0;
+        sistema = false;
+        form = new AdminRolGuardarDto { Activo = true };
+        Reiniciar();
+    }
+
+    async Task Editar(AdminRolDto fila)
+    {
+        var r = await Api.GetAsync<AdminRolDetalleDto>($"api/admin/roles/{fila.Codigo}");
+        if (!r.Ok || r.Datos is null)
+        {
+            Avisos.Error(r.Error ?? "No se pudo cargar el rol.");
+            return;
+        }
+
+        codigoEditando = r.Datos.Codigo;
+        sistema = r.Datos.Sistema;
+        form = new AdminRolGuardarDto
+        {
+            Nombre = r.Datos.Nombre,
+            Descripcion = r.Datos.Descripcion,
+            Activo = r.Datos.Activo,
+            Permisos = r.Datos.Permisos.ToList()
+        };
+        Reiniciar();
+    }
+
+    void Reiniciar()
+    {
+        faltan.Clear();
+        errorGuardar = null;
+        confirmandoEliminar = false;
+    }
+
+    void Cerrar() => form = null;
+
+    void PedirEliminar() => confirmandoEliminar = true;
+
+    void CambioPermiso(string clave, ChangeEventArgs e)
+    {
+        if (Bloqueado(clave)) return;
+        var marcado = e.Value is true;
+        if (marcado && !form!.Permisos.Contains(clave)) form!.Permisos.Add(clave);
+        if (!marcado) form!.Permisos.Remove(clave);
+    }
+
+    bool ModuloCompleto(string modulo) =>
+        catalogo.Where(p => p.Modulo == modulo).All(p => form!.Permisos.Contains(p.Clave));
+
+    void AlternarModulo(string modulo)
+    {
+        var claves = catalogo.Where(p => p.Modulo == modulo).Select(p => p.Clave).ToList();
+        if (ModuloCompleto(modulo))
+        {
+            foreach (var c in claves.Where(c => !Bloqueado(c))) form!.Permisos.Remove(c);
+        }
+        else
+        {
+            foreach (var c in claves.Where(c => !form!.Permisos.Contains(c))) form!.Permisos.Add(c);
+        }
+    }
+
+    async Task Guardar()
+    {
+        if (guardando || form is null) return;
+        errorGuardar = null;
+        faltan.Clear();
+
+        if (string.IsNullOrWhiteSpace(form.Nombre))
+        {
+            faltan.Add("nombre");
+            errorGuardar = "Revise los datos marcados en rojo.";
+            return;
+        }
+
+        guardando = true;
+        var r = EsNuevo
+            ? await Api.PostAsync<AdminOkDto>("api/admin/roles", form)
+            : await Api.PutAsync<AdminOkDto>($"api/admin/roles/{codigoEditando}", form);
+        guardando = false;
+
+        if (!r.Ok)
+        {
+            errorGuardar = r.Error ?? "No se pudo guardar el rol.";
+            return;
+        }
+
+        Avisos.Exito(EsNuevo ? "Rol creado correctamente." : "Rol actualizado correctamente.");
+        form = null;
+        await Cargar();
+    }
+
+    async Task Eliminar()
+    {
+        if (guardando || form is null || EsNuevo) return;
+
+        guardando = true;
+        var r = await Api.PostAsync<AdminOkDto>($"api/admin/roles/{codigoEditando}/eliminar", new AdminOkDto());
+        guardando = false;
+
+        if (!r.Ok)
+        {
+            errorGuardar = r.Error ?? "No se pudo eliminar el rol.";
+            confirmandoEliminar = false;
+            return;
+        }
+
+        Avisos.Exito("Rol eliminado.");
+        form = null;
+        await Cargar();
+    }
+}

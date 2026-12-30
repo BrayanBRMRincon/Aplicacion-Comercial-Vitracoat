@@ -113,7 +113,10 @@ else
         </div>
     }
 
-    <button class="fab" title="Nuevo pedido" @onclick="Nuevo"><i class="bi bi-plus-lg"></i></button>
+    @if (PuedeCrear)
+    {
+        <button class="fab" title="Nuevo pedido" @onclick="Nuevo"><i class="bi bi-plus-lg"></i></button>
+    }
 }
 
 @code {
@@ -126,6 +129,9 @@ else
     bool cargando = true;
     string? error;
     string? rutaCargada;
+
+    // Gerencia solo consulta: no ve el botón de nuevo pedido
+    bool PuedeCrear => !(Sesion.Actual?.Rol == Roles.Gerencia && !Sesion.Tiene("pedidos.crear"));
 
     // "Mis pedidos" muestra solo los del asesor; "Pedidos asesores" muestra todos
     bool Mios => RutaActual().StartsWith("mis-pedidos", StringComparison.OrdinalIgnoreCase);

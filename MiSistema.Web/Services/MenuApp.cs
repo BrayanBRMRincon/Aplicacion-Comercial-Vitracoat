@@ -2,67 +2,51 @@
 
 namespace MiSistema.Web.Services;
 
-// Permitidos = null significa "todos los roles"
-public record ItemMenu(string Ruta, string Icono, string Texto, string[]? Permitidos = null);
+// Permisos = null significa "todos"; si hay varios, basta con tener uno de ellos
+public record ItemMenu(string Ruta, string Icono, string Texto, string[]? Permisos = null);
 
 public static class MenuApp
 {
-    private static readonly string[] Internos =
-        [Roles.Administrador, Roles.Gerencia, Roles.Oficina, Roles.Facturador];
-
-    private static readonly string[] Supervisores =
-        [Roles.Administrador, Roles.Gerencia, Roles.Oficina];
-
-    // Facturador también consulta muestras y desarrollos de los asesores
-    private static readonly string[] ConsultaAsesores =
-        [Roles.Administrador, Roles.Gerencia, Roles.Oficina, Roles.Facturador];
-
-    // Producción solo consulta las muestras y los desarrollos de los asesores
-    private static readonly string[] ConsultaProduccion =
-        [Roles.Administrador, Roles.Gerencia, Roles.Oficina, Roles.Facturador, Roles.Produccion];
-
-    // Todos los roles menos Producción (por ahora Producción solo ve muestras y desarrollos de los asesores)
-    private static readonly string[] SinProduccion =
-        [Roles.Asesor, Roles.AsesorTecnico, Roles.Administrador, Roles.Gerencia, Roles.Oficina, Roles.Facturador];
-
-    // Quienes venden: montan pedidos, muestras y desarrollos
-    private static readonly string[] Comerciales =
-        [Roles.Asesor, Roles.AsesorTecnico, Roles.Administrador, Roles.Facturador];
-
-    // Informes de asesoría técnica: los monta el asesor técnico; el asesor comercial y Gerencia los consultan y comentan
-    private static readonly string[] Asesorias =
-        [Roles.Asesor, Roles.AsesorTecnico, Roles.Administrador, Roles.Gerencia];
-
-    // PQRS: las montan los comerciales (y Administrador); las atienden las áreas asignadas, Administrador y Gerencia.
-    // Quién ve cuáles lo decide la API (tabla tblmotivopqrsusuario), el menú solo muestra la entrada.
-    private static readonly string[] PqrsMontan =
-        [Roles.Asesor, Roles.AsesorTecnico, Roles.Administrador, Roles.Facturador];
-
-    private static readonly string[] PqrsRecibidas =
-        [Roles.Administrador, Roles.Gerencia, Roles.Oficina, Roles.Facturador, Roles.Produccion];
-
+    // El menú se muestra en este orden: primero lo propio, luego las consultas de todos los asesores
+    // y al final la administración. Cada opción aparece solo si el usuario tiene alguno de sus permisos.
     public static readonly IReadOnlyList<ItemMenu> Items =
     [
-        new("clientes",             "bi-person-fill",      "Clientes",            SinProduccion),
-        new("clientes-asesores",    "bi-person-fill",      "Clientes Asesores",    ConsultaAsesores),
-        new("mis-pedidos",          "bi-truck",            "Mis Pedidos",          Comerciales),
-        new("pedidos-asesores",     "bi-truck",            "Pedidos Asesores",     Internos),
-        new("mis-muestras",         "bi-briefcase-fill",   "Mis Muestras",         Comerciales),
-        new("muestras-asesores",    "bi-briefcase-fill",   "Muestras Asesores",    ConsultaProduccion),
-        new("mis-desarrollos",      "bi-tools",            "Mis Desarrollos",      Comerciales),
-        new("desarrollos-asesores", "bi-tools",            "Desarrollos Asesores", ConsultaProduccion),
-        new("asesorias-tecnicas",   "bi-people-fill",      "Asesorías Técnicas",   Asesorias),
-        new("pqrs",                 "bi-envelope-fill",    "Mis PQRS",             PqrsMontan),
-        new("pqrs-asesores",        "bi-envelope-fill",    "PQRS Asesores",        PqrsRecibidas),
-        new("usuarios",             "bi-shield-lock-fill", "Usuarios",             [Roles.Administrador]),
+        // ---- Mi trabajo ----
+        new("clientes",             "bi-person-fill",      "Clientes",             [PermisoDto.ClientesVerPropios, PermisoDto.ClientesVerTodos]),
+        new("mis-pedidos",          "bi-truck",            "Mis Pedidos",          [PermisoDto.PedidosCrear]),
+        new("mis-muestras",         "bi-briefcase-fill",   "Mis Muestras",         [PermisoDto.MuestrasCrear]),
+        new("mis-desarrollos",      "bi-tools",            "Mis Desarrollos",      [PermisoDto.DesarrollosCrear]),
+        new("asesorias-tecnicas",   "bi-people-fill",      "Asesorías Técnicas",   [PermisoDto.AsesoriasVerPropias, PermisoDto.AsesoriasVerTodas, PermisoDto.AsesoriasCrear]),
+        new("pqrs",                 "bi-envelope-fill",    "Mis PQRS",             [PermisoDto.PqrsCrear]),
+
+        // ---- Consulta de todos los asesores ----
+        new("clientes-asesores",    "bi-person-fill",      "Clientes Asesores",    [PermisoDto.ClientesVerTodos]),
+        new("pedidos-asesores",     "bi-truck",            "Pedidos Asesores",     [PermisoDto.PedidosVerTodos]),
+        new("muestras-asesores",    "bi-briefcase-fill",   "Muestras Asesores",    [PermisoDto.MuestrasVerTodos]),
+        new("desarrollos-asesores", "bi-tools",            "Desarrollos Asesores", [PermisoDto.DesarrollosVerTodos]),
+        new("pqrs-asesores",        "bi-envelope-fill",    "PQRS Asesores",        [PermisoDto.PqrsRecibir, PermisoDto.PqrsVerTodas]),
+
+        // ---- Administración ----
+        new("admin-usuarios",       "bi-shield-lock-fill",  "Usuarios",            [PermisoDto.AdminUsuarios]),
+        new("admin-asesores",       "bi-person-badge-fill", "Asesores",            [PermisoDto.AdminAsesores]),
+        new("admin-roles",          "bi-key-fill",          "Roles",               [PermisoDto.AdminRoles]),
     ];
 
-    // Opciones que puede ver un rol
-    public static IEnumerable<ItemMenu> Visibles(string? rol) =>
-        Items.Where(i => i.Permitidos is null || (rol is not null && i.Permitidos.Contains(rol)));
+    static bool EsAdministrador(SesionDto? sesion) =>
+        sesion is not null && sesion.Roles.Any(r => r.Equals("Administrador", StringComparison.OrdinalIgnoreCase));
+
+    // Al Administrador no le sirve "Mis ...": ve todo, así que se muestra "Pedidos", "Muestras", etc.
+    static string Nombre(ItemMenu item, SesionDto? sesion) =>
+        EsAdministrador(sesion) && item.Texto.StartsWith("Mis ") ? item.Texto[4..] : item.Texto;
+
+    // Opciones que puede ver el usuario según los permisos de todos sus roles
+    public static IEnumerable<ItemMenu> Visibles(SesionDto? sesion) =>
+        Items
+            .Where(i => i.Permisos is null || (sesion is not null && i.Permisos.Any(sesion.Permisos.Contains)))
+            .Select(i => i with { Texto = Nombre(i, sesion) });
 
     // Título según la ruta; "clientes/nuevo" y "clientes/5" también dan "Clientes"
-    public static string Titulo(string rutaRelativa)
+    public static string Titulo(string rutaRelativa, SesionDto? sesion = null)
     {
         var ruta = rutaRelativa.Split('?', '#')[0].Trim('/').Split('/')[0];
         if (ruta == "") ruta = "clientes";
@@ -72,6 +56,7 @@ public static class MenuApp
         if (ruta == "muestras") return "Muestras";
         if (ruta == "desarrollos") return "Desarrollos";
 
-        return Items.FirstOrDefault(i => i.Ruta == ruta)?.Texto ?? "Inicio";
+        var item = Items.FirstOrDefault(i => i.Ruta == ruta);
+        return item is null ? "Inicio" : Nombre(item, sesion);
     }
 }

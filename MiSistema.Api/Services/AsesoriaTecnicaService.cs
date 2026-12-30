@@ -35,7 +35,7 @@ public class AsesoriaTecnicaService
         _almacen = almacen;
     }
 
-    // Arma el filtro de visibilidad: el asesor ve las de sus clientes y el asesor técnico las que montó
+    // Arma el filtro de visibilidad: quien tiene asesor ve las de sus clientes y quien monta informes ve los que montó (ambas cosas si tiene las dos)
     private static (string Sql, List<object> Args) Filtro(int? asesor, int? usuario, int? codigo = null, int desde = 0)
     {
         var condiciones = new List<string>();
@@ -48,8 +48,20 @@ public class AsesoriaTecnicaService
         }
 
         if (codigo is int c) Agregar("t.codigo", c);
-        if (asesor is int a) Agregar("t.asesor", a);
-        if (usuario is int u) Agregar("t.usuario", u);
+
+        if (asesor is int a && usuario is int u)
+        {
+            // Ve los informes de sus clientes (asesor) o los que montó él mismo (usuario)
+            var i = args.Count + desde;
+            condiciones.Add($"(t.asesor = {{{i}}} or t.usuario = {{{i + 1}}})");
+            args.Add(a);
+            args.Add(u);
+        }
+        else
+        {
+            if (asesor is int a2) Agregar("t.asesor", a2);
+            if (usuario is int u2) Agregar("t.usuario", u2);
+        }
 
         return (condiciones.Count == 0 ? "" : " where " + string.Join(" and ", condiciones), args);
     }

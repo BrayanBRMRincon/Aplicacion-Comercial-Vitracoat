@@ -120,7 +120,7 @@ else
             @if (!EsAsesor && !EsNuevo)
             {
                 <CampoObservacion Id="obsFacturador" Etiqueta="Observaciones Facturador" Filas="2" Maximo="250"
-                                  @bind-Value="modelo.ObservacionesFacturador" />
+                                  Deshabilitado="@SoloConsulta" @bind-Value="modelo.ObservacionesFacturador" />
             }
 
             <div class="campo ancho">
@@ -144,7 +144,7 @@ else
         @if (BloqueoTotal)
         {
             <div class="ped-info">
-                @(EstaCancelado ? "Este pedido está cancelado y no se puede modificar." : "Este pedido ya fue facturado y no se puede modificar.")
+                @MensajeBloqueoTotal
             </div>
         }
         else if (Bloqueado)
@@ -301,11 +301,19 @@ else
         && estados.FirstOrDefault(e => e.Codigo == actual.Estado) is { } guardado
         && Contiene(guardado.Descripcion, "cancelad");
 
+    // Gerencia (sin permiso para montar pedidos) solo consulta: no cambia nada
+    bool SoloConsulta => !EsNuevo && Sesion.Actual?.Rol == Roles.Gerencia && !Sesion.Tiene("pedidos.crear");
+
     // Un asesor, al editar, solo puede cambiar el estado; el resto del pedido queda bloqueado
     bool Bloqueado => !EsNuevo && (EsAsesor || BloqueoTotal);
 
-    // Sin ningún cambio posible: un pedido cancelado (para todos) o facturado (para el asesor)
-    bool BloqueoTotal => !EsNuevo && (EstaCancelado || (EsAsesor && EsFacturado));
+    // Sin ningún cambio posible: un pedido cancelado (para todos), facturado (para el asesor) o visto por Gerencia
+    bool BloqueoTotal => !EsNuevo && (EstaCancelado || (EsAsesor && EsFacturado) || SoloConsulta);
+
+    string MensajeBloqueoTotal =>
+        SoloConsulta ? "Solo puede consultar este pedido."
+        : EstaCancelado ? "Este pedido está cancelado y no se puede modificar."
+        : "Este pedido ya fue facturado y no se puede modificar.";
 
     // Asesor: al crear solo ve "Solicitado"; al editar ve "Solicitado" y "Cancelado".
     // Los demás roles ven todos los estados.

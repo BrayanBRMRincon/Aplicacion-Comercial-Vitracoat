@@ -7,6 +7,29 @@
 
 <PageTitle>Iniciar sesión</PageTitle>
 
+<style>
+    /* Botón del ojo dentro del campo Clave */
+    .clave-wrap { position: relative; }
+    .clave-wrap input { width: 100%; padding-right: 46px; box-sizing: border-box; }
+    .btn-ojo {
+        position: absolute;
+        top: 0;
+        right: 0;
+        height: 100%;
+        width: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        opacity: .65;
+        cursor: pointer;
+        font-size: 1.15rem;
+    }
+    .btn-ojo:hover, .btn-ojo:focus-visible { opacity: 1; }
+</style>
+
 <div class="login-caja">
     <img src="img/logovitracoat.png" class="login-logo" alt="Vitracoat" />
     <h1>Vitracoat Colombia</h1>
@@ -22,7 +45,14 @@
 
         <div class="campo">
             <label for="clave">Clave</label>
-            <InputText id="clave" type="password" @bind-Value="modelo.Clave" autocomplete="current-password" />
+            <div class="clave-wrap">
+                <InputText id="clave" type="@(verClave ? "text" : "password")" @bind-Value="modelo.Clave" autocomplete="current-password" />
+                <button type="button" class="btn-ojo" @onclick="AlternarClave"
+                        title="@(verClave ? "Ocultar clave" : "Mostrar clave")"
+                        aria-label="@(verClave ? "Ocultar clave" : "Mostrar clave")">
+                    <i class="bi @(verClave ? "bi-eye-slash" : "bi-eye")"></i>
+                </button>
+            </div>
             <ValidationMessage For="() => modelo.Clave" />
         </div>
 
@@ -43,7 +73,10 @@
 
     readonly LoginDto modelo = new();
     bool entrando;
+    bool verClave;
     string? error;
+
+    void AlternarClave() => verClave = !verClave;
 
     protected override async Task OnInitializedAsync()
     {
